@@ -19,6 +19,14 @@ import {
   DEFAULT_DIALOGUE_VOICE,
   SPEED_OPTIONS,
 } from "../utils/config";
+import {
+  DEFAULT_ENGINE,
+  NarrationEngine,
+  STYLETTS_ENGINE,
+  fetchStudentAudioBlob,
+  studentAudioSlug,
+  studentObjectKey,
+} from "../utils/studentAudio";
 
 interface NavigationState {
   chapterTitle?: string;
@@ -56,10 +64,16 @@ const ChapterContentPage: React.FC = () => {
   );
 
   // Audio player settings state
-  const [audioSettings, setAudioSettings] = useState({
+  const [audioSettings, setAudioSettings] = useState<{
+    playbackSpeed: number;
+    narratorVoice: string;
+    dialogueVoice: string;
+    narrationEngine: NarrationEngine;
+  }>({
     playbackSpeed: SPEED_OPTIONS[2].value,
     narratorVoice: DEFAULT_NARRATOR_VOICE,
     dialogueVoice: DEFAULT_DIALOGUE_VOICE,
+    narrationEngine: DEFAULT_ENGINE,
   });
 
   // Track if we're auto-advancing to continue playing
@@ -283,6 +297,7 @@ const ChapterContentPage: React.FC = () => {
     playbackSpeed: number;
     narratorVoice: string;
     dialogueVoice: string;
+    narrationEngine: NarrationEngine;
   }) => {
     setAudioSettings(settings);
   };
@@ -328,25 +343,36 @@ const ChapterContentPage: React.FC = () => {
 
     setIsDownloading(true);
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/novel-with-tts?novelName=${encodeURIComponent(novelName)}&chapterNumber=${currentChapterNumber}&voice=${encodeURIComponent(DEFAULT_NARRATOR_VOICE)}&dialogueVoice=${encodeURIComponent(DEFAULT_DIALOGUE_VOICE)}`,
-        {
-          method: "GET",
-          headers: {
-            Accept: "audio/mp3",
-          },
+      const studentSlug = studentAudioSlug(novelName);
+      const useStudent =
+        audioSettings.narrationEngine === STYLETTS_ENGINE && studentSlug;
+      let blob: Blob;
+      let extension = "mp3";
+      if (useStudent && studentSlug) {
+        blob = await fetchStudentAudioBlob(
+          studentObjectKey(studentSlug, currentChapterNumber, "chapter.opus")
+        );
+        extension = "opus";
+      } else {
+        const response = await fetch(
+          `${API_BASE_URL}/novel-with-tts?novelName=${encodeURIComponent(novelName)}&chapterNumber=${currentChapterNumber}&voice=${encodeURIComponent(DEFAULT_NARRATOR_VOICE)}&dialogueVoice=${encodeURIComponent(DEFAULT_DIALOGUE_VOICE)}`,
+          {
+            method: "GET",
+            headers: {
+              Accept: "audio/mp3",
+            },
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
         }
-      );
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        blob = await response.blob();
       }
-
-      const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `${novelName.replace(/[^a-z0-9]/gi, "_")}_chapter_${currentChapterNumber}.mp3`;
+      link.download = `${novelName.replace(/[^a-z0-9]/gi, "_")}_chapter_${currentChapterNumber}.${extension}`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -694,9 +720,11 @@ const ChapterContentPage: React.FC = () => {
             initialPlaybackSpeed={audioSettings.playbackSpeed}
             initialNarratorVoice={audioSettings.narratorVoice}
             initialDialogueVoice={audioSettings.dialogueVoice}
+            initialNarrationEngine={audioSettings.narrationEngine}
             // initialIsPlaying={isAutoAdvancing}
             onSettingsChange={handleAudioSettingsChange}
             chapterName={chapterContent?.chapterTitle}
+            novelName={novelName ? decodeURIComponent(novelName) : undefined}
             currentChapterNumber={currentChapterNumber}
             lastChapterNumber={lastChapterNumber}
           />

@@ -102,4 +102,6 @@ export interface EnhancedParagraph {
   audioBlob: Blob | null; // Store the actual blob data
   errors: string | null;
   audioUrl?: string; // Optional URL for the audio blob
+  /** Index in the chapter source. Student opus files are named with this index. */
+  sourceIndex?: number;
 }

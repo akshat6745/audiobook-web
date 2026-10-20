@@ -23,6 +23,7 @@ jest.mock("@mui/icons-material", () => ({
   SkipNext: () => <div data-testid="skip-next-icon" />,
   SkipPrevious: () => <div data-testid="skip-previous-icon" />,
   Close: () => <div data-testid="close-icon" />,
+  Replay: () => <div data-testid="replay-icon" />,
   default: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),

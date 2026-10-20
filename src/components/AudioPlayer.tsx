@@ -19,6 +19,15 @@ import {
   getParagraphsToLoad,
 } from "../utils/audioPlayerUtils";
 import {
+  DEFAULT_ENGINE,
+  DEFAULT_VOICE_LABEL,
+  NarrationEngine,
+  STYLETTS_ENGINE,
+  STYLETTS_LABEL,
+  STYLETTS_UNAVAILABLE,
+  studentAudioAvailable,
+} from "../utils/studentAudio";
+import {
   SkipPrevious,
   PlayArrow,
   Pause,
@@ -38,12 +47,15 @@ interface AudioPlayerProps {
   initialPlaybackSpeed?: number; // Initial playback speed
   initialNarratorVoice?: string; // Initial narrator voice
   initialDialogueVoice?: string; // Initial dialogue voice
+  initialNarrationEngine?: NarrationEngine;
   onSettingsChange?: (settings: {
     playbackSpeed: number;
     narratorVoice: string;
     dialogueVoice: string;
+    narrationEngine: NarrationEngine;
   }) => void; // Callback when settings change
   chapterName?: string; // Chapter name to be played as first audio
+  novelName?: string;
   currentChapterNumber?: number; // Current chapter number for validation
   lastChapterNumber?: number | null; // Last chapter number for validation
 }
@@ -59,14 +71,20 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   initialPlaybackSpeed = SPEED_OPTIONS[2].value,
   initialNarratorVoice = DEFAULT_NARRATOR_VOICE,
   initialDialogueVoice = DEFAULT_DIALOGUE_VOICE,
+  initialNarrationEngine = DEFAULT_ENGINE,
   onSettingsChange,
   chapterName,
+  novelName,
   currentChapterNumber,
   lastChapterNumber,
 }) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [selectedVoice, setSelectedVoice] = useState(initialNarratorVoice);
   const [dialogueVoice, setDialogueVoice] = useState(initialDialogueVoice);
+  const [narrationEngine, setNarrationEngine] = useState<NarrationEngine>(
+    initialNarrationEngine
+  );
+  const stylettsReady = studentAudioAvailable(novelName);
   const [playbackSpeed, setPlaybackSpeed] = useState(initialPlaybackSpeed);
 
   const [enhancedParagraphs, setEnhancedParagraphs] = useState<
@@ -79,11 +97,31 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const nodeRef = useRef<HTMLDivElement | null>(null);
   const loadingRef = useRef<Set<number>>(new Set()); // Track which paragraphs are currently loading
+  const loadGeneration = useRef(0);
 
   const enhancedParagraphsRef = useRef(enhancedParagraphs);
   useEffect(() => {
     enhancedParagraphsRef.current = enhancedParagraphs;
   }, [enhancedParagraphs]);
+
+  useEffect(() => {
+    if (narrationEngine === STYLETTS_ENGINE && !stylettsReady) {
+      setNarrationEngine(DEFAULT_ENGINE);
+      onSettingsChange?.({
+        playbackSpeed,
+        narratorVoice: selectedVoice,
+        dialogueVoice,
+        narrationEngine: DEFAULT_ENGINE,
+      });
+    }
+  }, [
+    narrationEngine,
+    stylettsReady,
+    onSettingsChange,
+    playbackSpeed,
+    selectedVoice,
+    dialogueVoice,
+  ]);
 
   // Initialize enhanced paragraphs from basic paragraphs
   useEffect(() => {
@@ -120,6 +158,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   // Aggressive audio preloading for seamless paragraph changes
   const preloadAudioRange = useCallback(
     async (centerIndex: number) => {
+      const generation = loadGeneration.current;
       const paragraphsToLoad = getParagraphsToLoad(
         enhancedParagraphsRef.current,
         centerIndex
@@ -127,6 +166,9 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
       // Load paragraphs in priority order (current first, then next ones until MIN_CHARACTERS)
       for (const index of paragraphsToLoad) {
+        if (generation !== loadGeneration.current) {
+          return;
+        }
         if (loadingRef.current.has(index)) {
           continue; // Skip if already loading
         }
@@ -144,8 +186,17 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
           const result = await generateAudioForParagraph(
             currentParagraph,
             selectedVoice,
-            dialogueVoice
+            dialogueVoice,
+            {
+              engine: narrationEngine,
+              novelName,
+              chapterNumber: currentChapterNumber,
+            }
           );
+
+          if (generation !== loadGeneration.current) {
+            return;
+          }
 
           if (result.success && result.audioBlob && result.audioUrl) {
             updateParagraph(index, {
@@ -171,7 +222,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         }
       }
     },
-    [selectedVoice, dialogueVoice, updateParagraph]
+    [selectedVoice, dialogueVoice, narrationEngine, novelName, currentChapterNumber, updateParagraph]
   );
 
   // Preload audio for current paragraph and adjacent ones
@@ -445,6 +496,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
     setCurrentTime(0);
     setDuration(0);
     // Clear loading tracking and audio data for all paragraphs so they regenerate with new voice
+    loadGeneration.current += 1;
     loadingRef.current.clear();
     setEnhancedParagraphs((prev) => clearAudioDataForVoiceChange(prev));
 
@@ -454,6 +506,36 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         playbackSpeed,
         narratorVoice: voice,
         dialogueVoice,
+        narrationEngine,
+      });
+    }
+  };
+
+  const resetPlaybackForVoice = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.src = "";
+    }
+    setIsPlaying(false);
+    setCurrentTime(0);
+    setDuration(0);
+    loadGeneration.current += 1;
+    loadingRef.current.clear();
+    setEnhancedParagraphs((prev) => clearAudioDataForVoiceChange(prev));
+  };
+
+  const handleEngineChange = (engine: NarrationEngine) => {
+    if (engine === STYLETTS_ENGINE && !stylettsReady) {
+      return;
+    }
+    setNarrationEngine(engine);
+    resetPlaybackForVoice();
+    if (onSettingsChange) {
+      onSettingsChange({
+        playbackSpeed,
+        narratorVoice: selectedVoice,
+        dialogueVoice,
+        narrationEngine: engine,
       });
     }
   };
@@ -468,6 +550,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
     setCurrentTime(0);
     setDuration(0);
     // Clear loading tracking and audio data for all paragraphs so they regenerate with new voice
+    loadGeneration.current += 1;
     loadingRef.current.clear();
     setEnhancedParagraphs((prev) => clearAudioDataForVoiceChange(prev));
 
@@ -477,6 +560,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         playbackSpeed,
         narratorVoice: selectedVoice,
         dialogueVoice: voice,
+        narrationEngine,
       });
     }
   };
@@ -491,6 +575,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         playbackSpeed: newSpeed,
         narratorVoice: selectedVoice,
         dialogueVoice,
+        narrationEngine,
       });
     }
   };
@@ -617,6 +702,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
               {/* Expand/Settings Toggle */}
               <button
                 onClick={() => setIsExpanded(!isExpanded)}
+                data-testid="player-settings-toggle"
                 className="w-7 h-7 bg-slate-700/80 hover:bg-slate-600/80 rounded-lg text-slate-300 hover:text-white transition-all flex items-center justify-center border border-slate-600/50 hover:border-slate-500/70"
               >
                 <svg
@@ -671,6 +757,39 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
                 </div>
               </div>
 
+              <div className="mb-3">
+                <label className="block text-xs text-primary-300 mb-1 font-semibold">
+                  Reading voice
+                </label>
+                <select
+                  data-testid="reading-voice"
+                  value={narrationEngine}
+                  onChange={(e) =>
+                    handleEngineChange(e.target.value as NarrationEngine)
+                  }
+                  className="w-full px-2 py-1 bg-slate-700/80 border border-slate-600/60 rounded-lg text-white text-xs hover:border-primary-500/50 focus:border-primary-500 focus:ring-1 focus:ring-primary-500/30 transition-all"
+                >
+                  <option value={DEFAULT_ENGINE} className="bg-slate-800">
+                    {DEFAULT_VOICE_LABEL}
+                  </option>
+                  <option
+                    value={STYLETTS_ENGINE}
+                    disabled={!stylettsReady}
+                    className="bg-slate-800"
+                  >
+                    {STYLETTS_LABEL}
+                  </option>
+                </select>
+                {!stylettsReady && (
+                  <p
+                    className="mt-1 text-xs text-slate-400"
+                    data-testid="styletts-unavailable"
+                  >
+                    {STYLETTS_LABEL} is {STYLETTS_UNAVAILABLE.toLowerCase()}.
+                  </p>
+                )}
+              </div>
+
               {/* Voice Controls - Single Row */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -680,6 +799,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
                   <select
                     value={selectedVoice}
                     onChange={(e) => handleVoiceChange(e.target.value)}
+                    disabled={narrationEngine === STYLETTS_ENGINE}
                     className="w-full px-2 py-1 bg-slate-700/80 border border-slate-600/60 rounded-lg text-white text-xs hover:border-primary-500/50 focus:border-primary-500 focus:ring-1 focus:ring-primary-500/30 transition-all"
                   >
                     <optgroup label="Male Voices">
@@ -714,6 +834,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
                   <select
                     value={dialogueVoice}
                     onChange={(e) => handleDialogueVoiceChange(e.target.value)}
+                    disabled={narrationEngine === STYLETTS_ENGINE}
                     className="w-full px-2 py-1 bg-slate-700/80 border border-slate-600/60 rounded-lg text-white text-xs hover:border-accent-500/50 focus:border-accent-500 focus:ring-1 focus:ring-accent-500/30 transition-all"
                   >
                     <optgroup label="Female Voices">

@@ -1,5 +1,15 @@
 import { Paragraph, EnhancedParagraph } from "../types";
 import TTSService from "../services/ttsService";
+import {
+  NarrationEngine,
+  STYLETTS_ENGINE,
+  STYLETTS_UNAVAILABLE,
+  fetchStudentAudioBlob,
+  fileForParagraph,
+  getStudentManifest,
+  studentAudioSlug,
+  studentObjectKey,
+} from "./studentAudio";
 
 export const MIN_CHARACTERS = 1500;
 export const PRELOAD_BEHIND_COUNT = 0; // Don't preload previous paragraphs
@@ -15,6 +25,7 @@ export const initializeEnhancedParagraphs = (
     audioBlob: null,
     errors: null,
     audioUrl: undefined, // Store the blob URL for reuse
+    sourceIndex: paragraph.index,
   }));
 };
 
@@ -37,7 +48,8 @@ export const initializeEnhancedParagraphsWithChapter = (
     });
   }
   
-  // Add regular paragraphs, adjusting numbering to account for chapter name
+  // Add regular paragraphs, adjusting numbering to account for chapter name.
+  // sourceIndex stays the chapter-text index so silent watermark files still match.
   const startIndex = chapterName ? 1 : 0;
   paragraphs.forEach((paragraph, index) => {
     enhancedParagraphs.push({
@@ -48,6 +60,7 @@ export const initializeEnhancedParagraphsWithChapter = (
       audioBlob: null,
       errors: null,
       audioUrl: undefined,
+      sourceIndex: paragraph.index ?? index,
     });
   });
   
@@ -75,6 +88,8 @@ export const clearAudioDataForVoiceChange = (
       audioData: null,
       audioBlob: null,
       audioUrl: undefined,
+      isLoading: false,
+      errors: null,
     };
   });
 };
@@ -89,7 +104,12 @@ export const calculateNextSpeed = (currentSpeed: number): number => {
 export const generateAudioForParagraph = async (
   paragraph: EnhancedParagraph,
   narratorVoice: string,
-  dialogueVoice: string
+  dialogueVoice: string,
+  request: {
+    engine?: NarrationEngine;
+    novelName?: string;
+    chapterNumber?: number;
+  } = {}
 ): Promise<{
   success: boolean;
   audioUrl?: string;
@@ -102,7 +122,22 @@ export const generateAudioForParagraph = async (
       URL.revokeObjectURL(paragraph.audioUrl);
     }
 
-    // Use dual-voice TTS for better audiobook experience
+    if (request.engine === STYLETTS_ENGINE) {
+      const slug = studentAudioSlug(request.novelName);
+      if (!slug || !request.chapterNumber) {
+        return { success: false, error: STYLETTS_UNAVAILABLE };
+      }
+      const manifest = await getStudentManifest(slug, request.chapterNumber);
+      const file = fileForParagraph(manifest, paragraph);
+      const audioBlob = await fetchStudentAudioBlob(
+        studentObjectKey(slug, request.chapterNumber, file)
+      );
+      const audioUrl = URL.createObjectURL(audioBlob);
+      return { success: true, audioUrl, audioBlob };
+    }
+
+    // Existing narrator and dialogue voices. The backend may serve these
+    // with edge-tts or Higgs; this path does not read student audio.
     const result = await TTSService.generateDualVoiceTTS(
       paragraph.text,
       narratorVoice,

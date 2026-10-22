@@ -10,6 +10,7 @@ import {
   ApiResponse,
 } from "../types";
 import { clearUserSession, getToken } from "../utils/config";
+import { STUDENT_AUDIO_PREFIX, studentObjectKey } from "../utils/studentAudio";
 
 // Python backend. REACT_APP_API_BASE_URL points a local run at a local backend.
 // The default stays the remote HTTPS API when that variable is unset.
@@ -111,6 +112,22 @@ export interface StudentParagraphAudioRequest {
   chapter: number;
   paragraph: number | "title" | "chapter";
 }
+
+/**
+ * Chapter manifest listing title.opus, paragraph opus files, and chapter.opus.
+ * A missing manifest, or any other failure, means this chapter has no StyleTTS option.
+ */
+export const fetchStudentChapterManifest = async (
+  novel: string,
+  chapter: number
+): Promise<unknown> => {
+  const key = studentObjectKey(novel, chapter, "manifest.json");
+  if (!key.startsWith(`${STUDENT_AUDIO_PREFIX}/`)) {
+    throw new Error("Audio not available");
+  }
+  const response = await api.get(`/student-audio/${key}`);
+  return response.data;
+};
 
 export const fetchStudentParagraphAudio = async (
   request: StudentParagraphAudioRequest

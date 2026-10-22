@@ -9,7 +9,7 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import ChapterContent from "../components/ChapterContent";
 import AudioPlayer from "../components/AudioPlayer";
 import LoadingSpinner from "../components/LoadingSpinner";
-import { fetchChapterContent, saveUserProgress, fetchChapters, fetchStudentParagraphAudio, API_BASE_URL } from "../services/api";
+import { fetchChapterContent, saveUserProgress, fetchChapters, fetchStudentParagraphAudio, fetchStudentChapterManifest, API_BASE_URL } from "../services/api";
 import { ChapterContent as ChapterContentType, Paragraph } from "../types";
 import {
   getCurrentUsername,
@@ -23,6 +23,7 @@ import {
   DEFAULT_ENGINE,
   NarrationEngine,
   STYLETTS_ENGINE,
+  isStudentChapterComplete,
   studentAudioSlug,
 } from "../utils/studentAudio";
 
@@ -44,6 +45,7 @@ const ChapterContentPage: React.FC = () => {
   const [chapterContent, setChapterContent] =
     useState<ChapterContentType | null>(null);
   const [paragraphs, setParagraphs] = useState<Paragraph[]>([]);
+  const [loadedChapter, setLoadedChapter] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeParagraphIndex, setActiveParagraphIndex] = useState<
@@ -93,6 +95,7 @@ const ChapterContentPage: React.FC = () => {
 
     try {
       setLoading(true);
+      setLoadedChapter(null);
       setError(null);
 
       const content = await fetchChapterContent(
@@ -110,6 +113,7 @@ const ChapterContentPage: React.FC = () => {
         .filter((p) => p.text.length > 0); // Filter out empty paragraphs
 
       setParagraphs(paragraphObjects);
+      setLoadedChapter(currentChapterNumber);
     } catch (err) {
       console.error("Error loading chapter content:", err);
       setError(
@@ -299,6 +303,46 @@ const ChapterContentPage: React.FC = () => {
   }) => {
     setAudioSettings(settings);
   };
+
+  // The open player checks the manifest itself. While it is closed, drop
+  // StyleTTS if this chapter's stored audio is missing or incomplete so the
+  // next session and the chapter download stay on standard voices.
+  useEffect(() => {
+    if (showAudioPlayer) return;
+    if (loadedChapter !== currentChapterNumber) return;
+    if (audioSettings.narrationEngine !== STYLETTS_ENGINE) return;
+    let cancelled = false;
+    const clearStyletts = () => {
+      setAudioSettings((prev) =>
+        prev.narrationEngine === STYLETTS_ENGINE
+          ? { ...prev, narrationEngine: DEFAULT_ENGINE }
+          : prev
+      );
+    };
+    const slug = studentAudioSlug(novelName);
+    if (!slug) {
+      clearStyletts();
+      return;
+    }
+    fetchStudentChapterManifest(slug, currentChapterNumber)
+      .then((manifest) => {
+        if (cancelled) return;
+        if (!isStudentChapterComplete(manifest, paragraphs)) clearStyletts();
+      })
+      .catch(() => {
+        if (!cancelled) clearStyletts();
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    showAudioPlayer,
+    loadedChapter,
+    currentChapterNumber,
+    novelName,
+    paragraphs,
+    audioSettings.narrationEngine,
+  ]);
 
   const hasNextChapter = () => {
     // If we have last chapter information, use it to determine if there's a next chapter

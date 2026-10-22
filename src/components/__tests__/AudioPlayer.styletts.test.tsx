@@ -3,7 +3,10 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import AudioPlayer from "../AudioPlayer";
 import TTSService from "../../services/ttsService";
-import { fetchStudentParagraphAudio } from "../../services/api";
+import {
+  fetchStudentChapterManifest,
+  fetchStudentParagraphAudio,
+} from "../../services/api";
 import { STYLETTS_LABEL } from "../../utils/studentAudio";
 
 jest.mock("../../services/ttsService", () => ({
@@ -19,15 +22,33 @@ jest.mock("../../services/api", () => ({
   default: { get: jest.fn() },
   API_BASE_URL: "http://localhost",
   fetchStudentParagraphAudio: jest.fn(),
+  fetchStudentChapterManifest: jest.fn(),
 }));
 
 const mockTTS = TTSService as jest.Mocked<typeof TTSService>;
 const mockStudentAudio = fetchStudentParagraphAudio as jest.Mock;
+const mockManifest = fetchStudentChapterManifest as jest.Mock;
 
-function renderPlayer(novelName: string) {
+function chapterManifest(count: number) {
+  return {
+    title: { file: "title.opus" },
+    paragraphs: Array.from({ length: count }, (_, index) => ({
+      index,
+      file: `${index}.opus`,
+    })),
+    chapter_file: { file: "chapter.opus" },
+  };
+}
+
+function renderPlayer({
+  novelName = "The Eye of the World",
+  chapter = 1,
+  paragraphs = [{ text: "A recorded line.", index: 0 }],
+  engine = "default" as "default" | "styletts",
+} = {}) {
   return render(
     <AudioPlayer
-      paragraphs={[{ text: "A watermark line.", index: 5 }]}
+      paragraphs={paragraphs}
       currentParagraphIndex={0}
       onParagraphChange={jest.fn()}
       onClose={jest.fn()}
@@ -36,9 +57,24 @@ function renderPlayer(novelName: string) {
       isVisible={true}
       chapterName="Dragonmount"
       novelName={novelName}
-      currentChapterNumber={1}
+      currentChapterNumber={chapter}
+      initialNarrationEngine={engine}
     />
   );
+}
+
+async function openVoices() {
+  fireEvent.click(screen.getByTestId("player-settings-toggle"));
+  expect(await screen.findByTestId("reading-voice")).toBeInTheDocument();
+}
+
+async function waitForStyletts(status: "ready" | "hidden") {
+  await waitFor(() => {
+    expect(screen.getByTestId("audio-player")).toHaveAttribute(
+      "data-styletts-status",
+      status
+    );
+  });
 }
 
 describe("StyleTTS voice option", () => {
@@ -52,6 +88,7 @@ describe("StyleTTS voice option", () => {
     mockStudentAudio.mockResolvedValue(
       new Blob(["opus"], { type: "audio/ogg" })
     );
+    mockManifest.mockResolvedValue(chapterManifest(1));
     window.HTMLMediaElement.prototype.play = jest
       .fn()
       .mockResolvedValue(undefined);
@@ -60,23 +97,83 @@ describe("StyleTTS voice option", () => {
     global.URL.revokeObjectURL = jest.fn();
   });
 
-  async function openVoices() {
-    fireEvent.click(screen.getByTestId("player-settings-toggle"));
-    expect(await screen.findByTestId("reading-voice")).toBeInTheDocument();
-  }
+  it("shows Play StyleTTS audio when the chapter manifest is complete", async () => {
+    renderPlayer();
+    await waitForStyletts("ready");
+    await openVoices();
 
-  it("keeps the default voice, then requests the student prefix for Eye", async () => {
-    renderPlayer("The Eye of the World");
+    expect(
+      screen.getByRole("option", { name: "Play StyleTTS audio" })
+    ).toBeEnabled();
+    expect(STYLETTS_LABEL).toBe("Play StyleTTS audio");
+    expect(
+      screen.getByRole("option", { name: "Standard voices" })
+    ).toBeEnabled();
+    expect(mockManifest).toHaveBeenCalledWith("the-eye-of-the-world", 1);
+  });
+
+  it("hides the option when the manifest is missing", async () => {
+    mockManifest.mockRejectedValue(new Error("missing"));
+    renderPlayer();
+    await waitForStyletts("hidden");
+    await openVoices();
+
+    expect(
+      screen.queryByRole("option", { name: "Play StyleTTS audio" })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("styletts-unavailable")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: "Standard voices" })
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockTTS.generateDualVoiceTTS).toHaveBeenCalled();
+    });
+    expect(mockStudentAudio).not.toHaveBeenCalled();
+  });
+
+  it("hides the option when a paragraph file is missing", async () => {
+    mockManifest.mockResolvedValue({
+      title: { file: "title.opus" },
+      paragraphs: [{ index: 0, file: "0.opus" }],
+      chapter_file: { file: "chapter.opus" },
+    });
+    renderPlayer({
+      paragraphs: [
+        { text: "First line.", index: 0 },
+        { text: "Second line.", index: 1 },
+      ],
+    });
+    await waitForStyletts("hidden");
+    await openVoices();
+
+    expect(
+      screen.queryByRole("option", { name: "Play StyleTTS audio" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides the option when the paragraph count does not match", async () => {
+    mockManifest.mockResolvedValue(chapterManifest(2));
+    renderPlayer({
+      paragraphs: [{ text: "Only one line.", index: 0 }],
+    });
+    await waitForStyletts("hidden");
+    await openVoices();
+
+    expect(
+      screen.queryByRole("option", { name: "Play StyleTTS audio" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("requests /student-audio/paragraph and does not call tts-dual-voice", async () => {
+    renderPlayer();
     await waitFor(() => {
       expect(mockTTS.generateDualVoiceTTS.mock.calls.length).toBeGreaterThanOrEqual(
         2
       );
     });
     const defaultCalls = mockTTS.generateDualVoiceTTS.mock.calls.length;
-
+    await waitForStyletts("ready");
     await openVoices();
-    const styletts = screen.getByRole("option", { name: STYLETTS_LABEL });
-    expect(styletts).toBeEnabled();
 
     fireEvent.change(screen.getByTestId("reading-voice"), {
       target: { value: "styletts" },
@@ -91,12 +188,12 @@ describe("StyleTTS voice option", () => {
       expect(mockStudentAudio).toHaveBeenCalledWith({
         novel: "the-eye-of-the-world",
         chapter: 1,
-        paragraph: 5,
+        paragraph: 0,
       });
     });
     for (const [request] of mockStudentAudio.mock.calls) {
       expect(request).not.toHaveProperty("text");
-      expect(["title", 5]).toContain(request.paragraph);
+      expect(["title", 0]).toContain(request.paragraph);
     }
     expect(mockTTS.generateDualVoiceTTS).toHaveBeenCalledTimes(defaultCalls);
 
@@ -116,24 +213,71 @@ describe("StyleTTS voice option", () => {
     expect(screen.getAllByRole("combobox")[1]).toBeEnabled();
   });
 
-  it("does not offer a student link for a novel without recorded audio", async () => {
-    renderPlayer("Space Chronicles");
+  it("shows an error instead of falling back to live TTS when a file fails", async () => {
+    mockStudentAudio.mockRejectedValue(new Error("missing file"));
+    renderPlayer({ engine: "styletts" });
+    await waitForStyletts("ready");
+
+    await waitFor(() => {
+      expect(screen.getByText(/failed to generate audio/i)).toBeInTheDocument();
+    });
+    expect(mockStudentAudio).toHaveBeenCalled();
+    expect(mockTTS.generateDualVoiceTTS).not.toHaveBeenCalled();
+  });
+
+  it("hides the option for another novel whose manifest is missing", async () => {
+    mockManifest.mockRejectedValue(new Error("missing"));
+    renderPlayer({ novelName: "Space Chronicles", chapter: 4 });
+    await waitForStyletts("hidden");
     await openVoices();
 
-    const styletts = screen.getByRole("option", { name: STYLETTS_LABEL });
-    expect(styletts).toBeDisabled();
-    expect(screen.getByTestId("styletts-unavailable")).toHaveTextContent(
-      /not recorded for this book/i
+    expect(mockManifest).toHaveBeenCalledWith("space-chronicles", 4);
+    expect(
+      screen.queryByRole("option", { name: "Play StyleTTS audio" })
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("reading-voice")).toHaveValue("default");
+    expect(mockStudentAudio).not.toHaveBeenCalled();
+  });
+
+  it("clears StyleTTS when the next chapter has no manifest", async () => {
+    mockManifest.mockImplementation(async (_novel: string, chapter: number) => {
+      if (chapter === 1) return chapterManifest(1);
+      throw new Error("missing");
+    });
+    const view = renderPlayer({ engine: "styletts" });
+    await waitForStyletts("ready");
+    await waitFor(() => {
+      expect(mockStudentAudio).toHaveBeenCalledWith(
+        expect.objectContaining({ chapter: 1 })
+      );
+    });
+    const studentCalls = mockStudentAudio.mock.calls.length;
+
+    view.rerender(
+      <AudioPlayer
+        paragraphs={[{ text: "A recorded line.", index: 0 }]}
+        currentParagraphIndex={0}
+        onParagraphChange={jest.fn()}
+        onClose={jest.fn()}
+        onChapterComplete={jest.fn()}
+        hasNextChapter={true}
+        isVisible={true}
+        chapterName="Dragonmount"
+        novelName="The Eye of the World"
+        currentChapterNumber={2}
+        initialNarrationEngine="styletts"
+      />
     );
 
-    fireEvent.change(screen.getByTestId("reading-voice"), {
-      target: { value: "styletts" },
-    });
-
+    await waitForStyletts("hidden");
+    await openVoices();
+    expect(
+      screen.queryByRole("option", { name: "Play StyleTTS audio" })
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("reading-voice")).toHaveValue("default");
+    expect(mockStudentAudio.mock.calls.length).toBe(studentCalls);
     await waitFor(() => {
       expect(mockTTS.generateDualVoiceTTS).toHaveBeenCalled();
     });
-    expect(mockStudentAudio).not.toHaveBeenCalled();
-    expect(screen.getByTestId("reading-voice")).toHaveValue("default");
   });
 });

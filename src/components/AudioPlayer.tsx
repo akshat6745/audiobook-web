@@ -18,14 +18,16 @@ import {
   updateParagraphInList,
   getParagraphsToLoad,
 } from "../utils/audioPlayerUtils";
+import { fetchStudentChapterManifest } from "../services/api";
 import {
   DEFAULT_ENGINE,
   DEFAULT_VOICE_LABEL,
   NarrationEngine,
   STYLETTS_ENGINE,
   STYLETTS_LABEL,
-  STYLETTS_UNAVAILABLE,
-  studentAudioAvailable,
+  isStudentChapterComplete,
+  studentAudioSlug,
+  studentAvailabilityKey,
 } from "../utils/studentAudio";
 import {
   SkipPrevious,
@@ -84,7 +86,18 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const [narrationEngine, setNarrationEngine] = useState<NarrationEngine>(
     initialNarrationEngine
   );
-  const stylettsReady = studentAudioAvailable(novelName);
+  const availabilityKey = studentAvailabilityKey(
+    novelName,
+    currentChapterNumber,
+    paragraphs
+  );
+  const [availability, setAvailability] = useState<{
+    key: string;
+    status: "ready" | "hidden";
+  }>({ key: "", status: "hidden" });
+  const stylettsStatus =
+    availability.key === availabilityKey ? availability.status : "checking";
+  const stylettsReady = stylettsStatus === "ready";
   const [playbackSpeed, setPlaybackSpeed] = useState(initialPlaybackSpeed);
 
   const [enhancedParagraphs, setEnhancedParagraphs] = useState<
@@ -105,18 +118,46 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   }, [enhancedParagraphs]);
 
   useEffect(() => {
-    if (narrationEngine === STYLETTS_ENGINE && !stylettsReady) {
-      setNarrationEngine(DEFAULT_ENGINE);
-      onSettingsChange?.({
-        playbackSpeed,
-        narratorVoice: selectedVoice,
-        dialogueVoice,
-        narrationEngine: DEFAULT_ENGINE,
-      });
+    let cancelled = false;
+    loadGeneration.current += 1;
+    loadingRef.current.clear();
+    const slug = studentAudioSlug(novelName);
+    const chapter = currentChapterNumber;
+    if (!slug || !chapter || chapter < 1) {
+      setAvailability({ key: availabilityKey, status: "hidden" });
+      return;
     }
+    fetchStudentChapterManifest(slug, chapter)
+      .then((manifest) => {
+        if (cancelled) return;
+        const complete = isStudentChapterComplete(manifest, paragraphs);
+        setAvailability({
+          key: availabilityKey,
+          status: complete ? "ready" : "hidden",
+        });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setAvailability({ key: availabilityKey, status: "hidden" });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [availabilityKey, novelName, currentChapterNumber, paragraphs]);
+
+  useEffect(() => {
+    if (stylettsStatus !== "hidden") return;
+    if (narrationEngine !== STYLETTS_ENGINE) return;
+    setNarrationEngine(DEFAULT_ENGINE);
+    onSettingsChange?.({
+      playbackSpeed,
+      narratorVoice: selectedVoice,
+      dialogueVoice,
+      narrationEngine: DEFAULT_ENGINE,
+    });
   }, [
+    stylettsStatus,
     narrationEngine,
-    stylettsReady,
     onSettingsChange,
     playbackSpeed,
     selectedVoice,
@@ -158,6 +199,9 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   // Aggressive audio preloading for seamless paragraph changes
   const preloadAudioRange = useCallback(
     async (centerIndex: number) => {
+      if (narrationEngine === STYLETTS_ENGINE && !stylettsReady) {
+        return;
+      }
       const generation = loadGeneration.current;
       const paragraphsToLoad = getParagraphsToLoad(
         enhancedParagraphsRef.current,
@@ -222,7 +266,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         }
       }
     },
-    [selectedVoice, dialogueVoice, narrationEngine, novelName, currentChapterNumber, updateParagraph]
+    [selectedVoice, dialogueVoice, narrationEngine, novelName, currentChapterNumber, updateParagraph, stylettsReady]
   );
 
   // Preload audio for current paragraph and adjacent ones
@@ -624,6 +668,8 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
       >
         <div
           ref={nodeRef}
+          data-testid="audio-player"
+          data-styletts-status={stylettsStatus}
           className="absolute bg-slate-800/95 border border-slate-600/50 rounded-xl shadow-xl z-50 pointer-events-auto transition-all duration-200 backdrop-blur-sm w-[calc(100vw-2rem)] sm:w-96"
         >
           {/* Compact Header with Controls */}
@@ -763,7 +809,11 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
                 </label>
                 <select
                   data-testid="reading-voice"
-                  value={narrationEngine}
+                  value={
+                    narrationEngine === STYLETTS_ENGINE && stylettsReady
+                      ? STYLETTS_ENGINE
+                      : DEFAULT_ENGINE
+                  }
                   onChange={(e) =>
                     handleEngineChange(e.target.value as NarrationEngine)
                   }
@@ -772,22 +822,12 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
                   <option value={DEFAULT_ENGINE} className="bg-slate-800">
                     {DEFAULT_VOICE_LABEL}
                   </option>
-                  <option
-                    value={STYLETTS_ENGINE}
-                    disabled={!stylettsReady}
-                    className="bg-slate-800"
-                  >
-                    {STYLETTS_LABEL}
-                  </option>
+                  {stylettsReady && (
+                    <option value={STYLETTS_ENGINE} className="bg-slate-800">
+                      {STYLETTS_LABEL}
+                    </option>
+                  )}
                 </select>
-                {!stylettsReady && (
-                  <p
-                    className="mt-1 text-xs text-slate-400"
-                    data-testid="styletts-unavailable"
-                  >
-                    {STYLETTS_LABEL} is {STYLETTS_UNAVAILABLE.toLowerCase()}.
-                  </p>
-                )}
               </div>
 
               {/* Voice Controls - Single Row */}

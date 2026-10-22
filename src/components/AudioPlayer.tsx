@@ -50,11 +50,13 @@ interface AudioPlayerProps {
   initialNarratorVoice?: string; // Initial narrator voice
   initialDialogueVoice?: string; // Initial dialogue voice
   initialNarrationEngine?: NarrationEngine;
+  preferStandardVoices?: boolean;
   onSettingsChange?: (settings: {
     playbackSpeed: number;
     narratorVoice: string;
     dialogueVoice: string;
     narrationEngine: NarrationEngine;
+    userSelectedStandard?: boolean;
   }) => void; // Callback when settings change
   chapterName?: string; // Chapter name to be played as first audio
   novelName?: string;
@@ -74,6 +76,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   initialNarratorVoice = DEFAULT_NARRATOR_VOICE,
   initialDialogueVoice = DEFAULT_DIALOGUE_VOICE,
   initialNarrationEngine = DEFAULT_ENGINE,
+  preferStandardVoices = false,
   onSettingsChange,
   chapterName,
   novelName,
@@ -86,17 +89,30 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const [narrationEngine, setNarrationEngine] = useState<NarrationEngine>(
     initialNarrationEngine
   );
+  const userSelectedStandardRef = useRef<boolean>(Boolean(preferStandardVoices));
+  useEffect(() => {
+    userSelectedStandardRef.current = Boolean(preferStandardVoices);
+  }, [preferStandardVoices]);
+
   const availabilityKey = studentAvailabilityKey(
     novelName,
     currentChapterNumber,
     paragraphs
   );
+  const hasStudentCandidate = Boolean(
+    studentAudioSlug(novelName) &&
+      currentChapterNumber &&
+      currentChapterNumber >= 1
+  );
   const [availability, setAvailability] = useState<{
     key: string;
     status: "ready" | "hidden";
   }>({ key: "", status: "hidden" });
-  const stylettsStatus =
-    availability.key === availabilityKey ? availability.status : "checking";
+  const stylettsStatus = !hasStudentCandidate
+    ? "hidden"
+    : availability.key === availabilityKey
+    ? availability.status
+    : "checking";
   const stylettsReady = stylettsStatus === "ready";
   const [playbackSpeed, setPlaybackSpeed] = useState(initialPlaybackSpeed);
 
@@ -124,6 +140,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
     const slug = studentAudioSlug(novelName);
     const chapter = currentChapterNumber;
     if (!slug || !chapter || chapter < 1) {
+      setNarrationEngine(DEFAULT_ENGINE);
       setAvailability({ key: availabilityKey, status: "hidden" });
       return;
     }
@@ -131,6 +148,11 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
       .then((manifest) => {
         if (cancelled) return;
         const complete = isStudentChapterComplete(manifest, paragraphs);
+        const nextEngine: NarrationEngine =
+          complete && !userSelectedStandardRef.current
+            ? STYLETTS_ENGINE
+            : DEFAULT_ENGINE;
+        setNarrationEngine(nextEngine);
         setAvailability({
           key: availabilityKey,
           status: complete ? "ready" : "hidden",
@@ -138,6 +160,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
       })
       .catch(() => {
         if (cancelled) return;
+        setNarrationEngine(DEFAULT_ENGINE);
         setAvailability({ key: availabilityKey, status: "hidden" });
       });
     return () => {
@@ -146,14 +169,32 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   }, [availabilityKey, novelName, currentChapterNumber, paragraphs]);
 
   useEffect(() => {
-    if (stylettsStatus !== "hidden") return;
-    if (narrationEngine !== STYLETTS_ENGINE) return;
-    setNarrationEngine(DEFAULT_ENGINE);
+    if (stylettsStatus === "checking") return;
+    if (stylettsStatus === "hidden") {
+      if (narrationEngine !== DEFAULT_ENGINE) {
+        setNarrationEngine(DEFAULT_ENGINE);
+      }
+      onSettingsChange?.({
+        playbackSpeed,
+        narratorVoice: selectedVoice,
+        dialogueVoice,
+        narrationEngine: DEFAULT_ENGINE,
+        userSelectedStandard: userSelectedStandardRef.current,
+      });
+      return;
+    }
+    const targetEngine: NarrationEngine = userSelectedStandardRef.current
+      ? DEFAULT_ENGINE
+      : STYLETTS_ENGINE;
+    if (narrationEngine !== targetEngine) {
+      setNarrationEngine(targetEngine);
+    }
     onSettingsChange?.({
       playbackSpeed,
       narratorVoice: selectedVoice,
       dialogueVoice,
-      narrationEngine: DEFAULT_ENGINE,
+      narrationEngine: targetEngine,
+      userSelectedStandard: userSelectedStandardRef.current,
     });
   }, [
     stylettsStatus,
@@ -199,6 +240,9 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   // Aggressive audio preloading for seamless paragraph changes
   const preloadAudioRange = useCallback(
     async (centerIndex: number) => {
+      if (stylettsStatus === "checking") {
+        return;
+      }
       if (narrationEngine === STYLETTS_ENGINE && !stylettsReady) {
         return;
       }
@@ -266,7 +310,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         }
       }
     },
-    [selectedVoice, dialogueVoice, narrationEngine, novelName, currentChapterNumber, updateParagraph, stylettsReady]
+    [selectedVoice, dialogueVoice, narrationEngine, novelName, currentChapterNumber, updateParagraph, stylettsReady, stylettsStatus]
   );
 
   // Preload audio for current paragraph and adjacent ones
@@ -359,6 +403,9 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
     if (enhancedParagraphs.length > 0 && currentParagraphIndex >= 0) {
       // Set playing state and trigger audio loading/playing
       setIsPlaying(true);
+      if (stylettsStatus === "checking") {
+        return;
+      }
       const currentParagraph = enhancedParagraphs[currentParagraphIndex];
       if (currentParagraph?.audioBlob) {
         // Audio is already loaded, start playing immediately
@@ -369,7 +416,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enhancedParagraphs.length, currentParagraphIndex]);
+  }, [enhancedParagraphs.length, currentParagraphIndex, stylettsStatus]);
 
   const loadAndPlayAudio = useCallback(
     async (paragraph: EnhancedParagraph) => {
@@ -572,6 +619,8 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
     if (engine === STYLETTS_ENGINE && !stylettsReady) {
       return;
     }
+    const choseStandard = engine === DEFAULT_ENGINE;
+    userSelectedStandardRef.current = choseStandard;
     setNarrationEngine(engine);
     resetPlaybackForVoice();
     if (onSettingsChange) {
@@ -580,6 +629,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         narratorVoice: selectedVoice,
         dialogueVoice,
         narrationEngine: engine,
+        userSelectedStandard: choseStandard,
       });
     }
   };

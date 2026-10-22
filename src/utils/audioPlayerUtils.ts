@@ -23,7 +23,7 @@ export const initializeEnhancedParagraphs = (
     audioBlob: null,
     errors: null,
     audioUrl: undefined, // Store the blob URL for reuse
-    sourceIndex: paragraph.index,
+    sourceIndex: paragraph.index ?? index,
   }));
 };
 

@@ -26,6 +26,29 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const FILE_NAME = /^(?:title\.opus|chapter\.opus|manifest\.json|\d+\.opus)$/;
 const OPUS_FILE = /^(?:title\.opus|chapter\.opus|\d+\.opus)$/;
 const NUMBERED_OPUS = /^(\d+)\.opus$/;
+const IMAGE_PARAGRAPH = /^\[IMAGE:.*\]$/i;
+
+/** True when a chapter paragraph is an epub image placeholder rather than prose. */
+export function isImageParagraph(text: string | null | undefined): boolean {
+  if (!text) return false;
+  return IMAGE_PARAGRAPH.test(text.trim());
+}
+
+/**
+ * Convert raw chapter lines into playable paragraphs while preserving each
+ * paragraph's original source index in the chapter so stored <index>.opus
+ * files still line up after image placeholders are removed.
+ */
+export function buildChapterParagraphs(
+  lines: string[]
+): { text: string; index: number }[] {
+  return lines
+    .map((text, index) => ({
+      text: text.trim(),
+      index,
+    }))
+    .filter((p) => p.text.length > 0 && !isImageParagraph(p.text));
+}
 
 export function studentAudioSlug(
   novelName: string | null | undefined
@@ -91,12 +114,57 @@ export function playableSourceIndexes(
   const indexes: number[] = [];
   for (let position = 0; position < paragraphs.length; position += 1) {
     const paragraph = paragraphs[position];
-    if (!paragraph.text || paragraph.text.trim().length === 0) continue;
+    if (
+      !paragraph.text ||
+      paragraph.text.trim().length === 0 ||
+      isImageParagraph(paragraph.text)
+    ) {
+      continue;
+    }
     const index = paragraph.index ?? position;
     if (!Number.isInteger(index) || index < 0) return null;
     indexes.push(index);
   }
   return indexes;
+}
+
+function skippedSourceIndexes(paragraphs: StudentParagraphRef[]): Set<number> {
+  const skipped = new Set<number>();
+  for (let position = 0; position < paragraphs.length; position += 1) {
+    const paragraph = paragraphs[position];
+    if (
+      !paragraph.text ||
+      paragraph.text.trim().length === 0 ||
+      isImageParagraph(paragraph.text)
+    ) {
+      const index = paragraph.index ?? position;
+      if (Number.isInteger(index) && index >= 0) {
+        skipped.add(index);
+      }
+    }
+  }
+  return skipped;
+}
+
+function manifestSilentIndexes(manifest: unknown): Set<number> {
+  const silent = new Set<number>();
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+    return silent;
+  }
+  const paragraphs = (manifest as Record<string, unknown>).paragraphs;
+  if (!Array.isArray(paragraphs)) return silent;
+  for (const item of paragraphs) {
+    if (!item || typeof item !== "object") continue;
+    const entry = item as Record<string, unknown>;
+    if (entry.silent !== true) continue;
+    if (typeof entry.index === "number" && Number.isInteger(entry.index) && entry.index >= 0) {
+      silent.add(entry.index);
+    } else if (typeof entry.file === "string") {
+      const match = NUMBERED_OPUS.exec(entry.file);
+      if (match) silent.add(Number(match[1]));
+    }
+  }
+  return silent;
 }
 
 function addOpusName(names: Set<string>, value: unknown): void {
@@ -149,9 +217,9 @@ export function manifestOpusFiles(manifest: unknown): string[] | null {
 }
 
 /**
- * Complete only when the manifest lists title.opus, chapter.opus, and exactly
- * 0.opus..(N-1).opus, where N is the number of playable paragraphs and every
- * playable source index is one of those files.
+ * Complete when the manifest lists title.opus, chapter.opus, and contiguous
+ * 0.opus..(M-1).opus covering every playable paragraph's source index, with
+ * any non-playable indices accounted for by silent/image entries.
  */
 export function isStudentChapterComplete(
   manifest: unknown,
@@ -174,11 +242,23 @@ export function isStudentChapterComplete(
     .filter((index): index is number => index !== null)
     .sort((left, right) => left - right);
 
-  if (numbered.length !== indexes.length) return false;
+  if (numbered.length === 0) return false;
   for (let i = 0; i < numbered.length; i += 1) {
     if (numbered[i] !== i) return false;
   }
-  return indexes.every((index) => index < numbered.length);
+  if (!indexes.every((index) => index >= 0 && index < numbered.length)) {
+    return false;
+  }
+
+  const playableSet = new Set(indexes);
+  const silentSet = manifestSilentIndexes(manifest);
+  const skippedSet = skippedSourceIndexes(paragraphs);
+  for (let i = 0; i < numbered.length; i += 1) {
+    if (!playableSet.has(i) && !silentSet.has(i) && !skippedSet.has(i)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function studentAvailabilityKey(
@@ -188,7 +268,13 @@ export function studentAvailabilityKey(
 ): string {
   const slug = studentAudioSlug(novelName) ?? "";
   const indexes = paragraphs.map((paragraph, position) => {
-    if (!paragraph.text || paragraph.text.trim().length === 0) return "x";
+    if (
+      !paragraph.text ||
+      paragraph.text.trim().length === 0 ||
+      isImageParagraph(paragraph.text)
+    ) {
+      return "x";
+    }
     const index = paragraph.index ?? position;
     return Number.isInteger(index) && index >= 0 ? String(index) : "?";
   });

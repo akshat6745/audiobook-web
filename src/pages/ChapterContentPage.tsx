@@ -23,6 +23,7 @@ import {
   DEFAULT_ENGINE,
   NarrationEngine,
   STYLETTS_ENGINE,
+  buildChapterParagraphs,
   isStudentChapterComplete,
   studentAudioSlug,
 } from "../utils/studentAudio";
@@ -69,11 +70,13 @@ const ChapterContentPage: React.FC = () => {
     narratorVoice: string;
     dialogueVoice: string;
     narrationEngine: NarrationEngine;
+    userSelectedStandard?: boolean;
   }>({
     playbackSpeed: SPEED_OPTIONS[2].value,
     narratorVoice: DEFAULT_NARRATOR_VOICE,
     dialogueVoice: DEFAULT_DIALOGUE_VOICE,
     narrationEngine: DEFAULT_ENGINE,
+    userSelectedStandard: false,
   });
 
   // Track if we're auto-advancing to continue playing
@@ -104,13 +107,11 @@ const ChapterContentPage: React.FC = () => {
       );
       setChapterContent(content);
 
-      // Convert content array to paragraph objects
-      const paragraphObjects: Paragraph[] = content.content
-        .map((text, index) => ({
-          text: text.trim(),
-          index,
-        }))
-        .filter((p) => p.text.length > 0); // Filter out empty paragraphs
+      // Convert content array to paragraph objects, stripping [IMAGE: ...]
+      // lines while keeping each paragraph's original source index for R2 audio.
+      const paragraphObjects: Paragraph[] = buildChapterParagraphs(
+        content.content
+      );
 
       setParagraphs(paragraphObjects);
       setLoadedChapter(currentChapterNumber);
@@ -300,37 +301,50 @@ const ChapterContentPage: React.FC = () => {
     narratorVoice: string;
     dialogueVoice: string;
     narrationEngine: NarrationEngine;
+    userSelectedStandard?: boolean;
   }) => {
-    setAudioSettings(settings);
+    setAudioSettings((prev) => ({
+      playbackSpeed: settings.playbackSpeed,
+      narratorVoice: settings.narratorVoice,
+      dialogueVoice: settings.dialogueVoice,
+      narrationEngine: settings.narrationEngine,
+      userSelectedStandard:
+        settings.userSelectedStandard ?? prev.userSelectedStandard,
+    }));
   };
 
-  // The open player checks the manifest itself. While it is closed, drop
-  // StyleTTS if this chapter's stored audio is missing or incomplete so the
-  // next session and the chapter download stay on standard voices.
+  // The open player checks the manifest itself. While it is closed, default to
+  // StyleTTS when this chapter's stored audio is complete (unless the user
+  // explicitly chose Standard voices), and drop back to standard voices when
+  // the manifest is missing or incomplete.
   useEffect(() => {
     if (showAudioPlayer) return;
     if (loadedChapter !== currentChapterNumber) return;
-    if (audioSettings.narrationEngine !== STYLETTS_ENGINE) return;
     let cancelled = false;
-    const clearStyletts = () => {
+    const setEngineForChapter = (engine: NarrationEngine) => {
       setAudioSettings((prev) =>
-        prev.narrationEngine === STYLETTS_ENGINE
-          ? { ...prev, narrationEngine: DEFAULT_ENGINE }
-          : prev
+        prev.narrationEngine === engine
+          ? prev
+          : { ...prev, narrationEngine: engine }
       );
     };
     const slug = studentAudioSlug(novelName);
     if (!slug) {
-      clearStyletts();
+      setEngineForChapter(DEFAULT_ENGINE);
       return;
     }
     fetchStudentChapterManifest(slug, currentChapterNumber)
       .then((manifest) => {
         if (cancelled) return;
-        if (!isStudentChapterComplete(manifest, paragraphs)) clearStyletts();
+        const complete = isStudentChapterComplete(manifest, paragraphs);
+        setEngineForChapter(
+          complete && !audioSettings.userSelectedStandard
+            ? STYLETTS_ENGINE
+            : DEFAULT_ENGINE
+        );
       })
       .catch(() => {
-        if (!cancelled) clearStyletts();
+        if (!cancelled) setEngineForChapter(DEFAULT_ENGINE);
       });
     return () => {
       cancelled = true;
@@ -341,7 +355,7 @@ const ChapterContentPage: React.FC = () => {
     currentChapterNumber,
     novelName,
     paragraphs,
-    audioSettings.narrationEngine,
+    audioSettings.userSelectedStandard,
   ]);
 
   const hasNextChapter = () => {
@@ -765,6 +779,7 @@ const ChapterContentPage: React.FC = () => {
             initialNarratorVoice={audioSettings.narratorVoice}
             initialDialogueVoice={audioSettings.dialogueVoice}
             initialNarrationEngine={audioSettings.narrationEngine}
+            preferStandardVoices={audioSettings.userSelectedStandard}
             // initialIsPlaying={isAutoAdvancing}
             onSettingsChange={handleAudioSettingsChange}
             chapterName={chapterContent?.chapterTitle}

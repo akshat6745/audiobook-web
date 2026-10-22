@@ -1,14 +1,12 @@
 import { Paragraph, EnhancedParagraph } from "../types";
+import { fetchStudentParagraphAudio } from "../services/api";
 import TTSService from "../services/ttsService";
 import {
   NarrationEngine,
   STYLETTS_ENGINE,
   STYLETTS_UNAVAILABLE,
-  fetchStudentAudioBlob,
-  fileForParagraph,
-  getStudentManifest,
   studentAudioSlug,
-  studentObjectKey,
+  studentParagraphQuery,
 } from "./studentAudio";
 
 export const MIN_CHARACTERS = 1500;
@@ -127,11 +125,11 @@ export const generateAudioForParagraph = async (
       if (!slug || !request.chapterNumber) {
         return { success: false, error: STYLETTS_UNAVAILABLE };
       }
-      const manifest = await getStudentManifest(slug, request.chapterNumber);
-      const file = fileForParagraph(manifest, paragraph);
-      const audioBlob = await fetchStudentAudioBlob(
-        studentObjectKey(slug, request.chapterNumber, file)
-      );
+      const audioBlob = await fetchStudentParagraphAudio({
+        novel: slug,
+        chapter: request.chapterNumber,
+        paragraph: studentParagraphQuery(paragraph),
+      });
       const audioUrl = URL.createObjectURL(audioBlob);
       return { success: true, audioUrl, audioBlob };
     }

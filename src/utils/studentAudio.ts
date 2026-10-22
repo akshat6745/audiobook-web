@@ -1,11 +1,11 @@
-import api from "../services/api";
-
 /**
  * Pre-rendered StyleTTS student audio.
  * Objects live at audio-student/styletts2-eye-v1/<slug>/chapter_<n>/
  * with manifest.json, title.opus, <index>.opus, and chapter.opus.
- * Silent watermark paragraphs keep their source index. Production Higgs
- * audio uses a different prefix and is never requested from here.
+ * Playback asks for novel, chapter, and paragraph. The chapter title is
+ * "title", paragraph i is the index i (silent watermarks keep their source
+ * index), and the whole-chapter file is "chapter". Production Higgs audio
+ * uses a different prefix and is never requested from here.
  */
 export const STUDENT_AUDIO_PREFIX = "audio-student/styletts2-eye-v1";
 export const STYLETTS_ENGINE = "styletts";
@@ -17,12 +17,6 @@ export const STYLETTS_UNAVAILABLE =
 
 export type NarrationEngine = typeof STYLETTS_ENGINE | typeof DEFAULT_ENGINE;
 
-export interface StudentManifest {
-  title: { file: string };
-  paragraphs: { index: number; file: string; silent?: boolean }[];
-  chapter_file: { file: string };
-}
-
 const STUDENT_AUDIO_SLUGS = new Set(["the-eye-of-the-world"]);
 
 const TITLE_TO_SLUG: Record<string, string> = {
@@ -31,12 +25,6 @@ const TITLE_TO_SLUG: Record<string, string> = {
 };
 
 const FILE_NAME = /^(?:title\.opus|chapter\.opus|manifest\.json|\d+\.opus)$/;
-
-const manifestCache = new Map<string, Promise<StudentManifest>>();
-
-export function clearStudentManifestCache(): void {
-  manifestCache.clear();
-}
 
 export function studentAudioSlug(
   novelName: string | null | undefined
@@ -75,56 +63,21 @@ export function studentObjectKey(
   return `${STUDENT_AUDIO_PREFIX}/${slug}/chapter_${chapterNumber}/${file}`;
 }
 
-export function studentAudioPath(key: string): string {
-  return `/student-audio/${key}`;
-}
-
-async function readStudent(key: string): Promise<Blob> {
-  const response = await api.get(studentAudioPath(key), {
-    responseType: "blob",
-  });
-  const blob = response.data as Blob;
-  if (!blob || blob.size === 0) {
-    throw new Error("Recorded audio was empty");
-  }
-  return blob;
-}
-
-export async function getStudentManifest(
-  slug: string,
-  chapterNumber: number
-): Promise<StudentManifest> {
-  const key = studentObjectKey(slug, chapterNumber, "manifest.json");
-  let pending = manifestCache.get(key);
-  if (!pending) {
-    pending = api
-      .get<StudentManifest>(studentAudioPath(key))
-      .then((response) => response.data)
-      .catch((error) => {
-        manifestCache.delete(key);
-        throw error;
-      });
-    manifestCache.set(key, pending);
-  }
-  return pending;
-}
-
-export function fileForParagraph(
-  manifest: StudentManifest,
-  paragraph: { paragraphNumber: number; sourceIndex?: number }
-): string {
+/**
+ * Chapter title is a separate request from paragraph 0.
+ * paragraphNumber 0 is the title; a body paragraph uses its source index,
+ * so the first body paragraph is 0 and a silent watermark stays on its index.
+ */
+export function studentParagraphQuery(paragraph: {
+  paragraphNumber: number;
+  sourceIndex?: number;
+}): number | "title" {
   if (paragraph.paragraphNumber === 0) {
-    return manifest.title.file;
+    return "title";
   }
-  const entry = manifest.paragraphs.find(
-    (item) => item.index === paragraph.sourceIndex
-  );
-  if (!entry) {
+  const index = paragraph.sourceIndex;
+  if (index === undefined || !Number.isInteger(index) || index < 0) {
     throw new Error("No recorded audio for this paragraph");
   }
-  return entry.file;
-}
-
-export async function fetchStudentAudioBlob(key: string): Promise<Blob> {
-  return readStudent(key);
+  return index;
 }

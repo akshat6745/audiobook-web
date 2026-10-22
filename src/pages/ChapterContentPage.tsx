@@ -9,7 +9,7 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import ChapterContent from "../components/ChapterContent";
 import AudioPlayer from "../components/AudioPlayer";
 import LoadingSpinner from "../components/LoadingSpinner";
-import { fetchChapterContent, saveUserProgress, fetchChapters, API_BASE_URL } from "../services/api";
+import { fetchChapterContent, saveUserProgress, fetchChapters, fetchStudentParagraphAudio, API_BASE_URL } from "../services/api";
 import { ChapterContent as ChapterContentType, Paragraph } from "../types";
 import {
   getCurrentUsername,
@@ -23,9 +23,7 @@ import {
   DEFAULT_ENGINE,
   NarrationEngine,
   STYLETTS_ENGINE,
-  fetchStudentAudioBlob,
   studentAudioSlug,
-  studentObjectKey,
 } from "../utils/studentAudio";
 
 interface NavigationState {
@@ -349,9 +347,11 @@ const ChapterContentPage: React.FC = () => {
       let blob: Blob;
       let extension = "mp3";
       if (useStudent && studentSlug) {
-        blob = await fetchStudentAudioBlob(
-          studentObjectKey(studentSlug, currentChapterNumber, "chapter.opus")
-        );
+        blob = await fetchStudentParagraphAudio({
+          novel: studentSlug,
+          chapter: currentChapterNumber,
+          paragraph: "chapter",
+        });
         extension = "opus";
       } else {
         const response = await fetch(

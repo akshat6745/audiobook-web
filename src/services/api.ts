@@ -11,8 +11,10 @@ import {
 } from "../types";
 import { clearUserSession, getToken } from "../utils/config";
 
-// Python backend (a GCP e2 instance) — the only server the web app talks to.
-export const API_BASE_URL = "https://34.3.108.45.sslip.io";
+// Python backend. REACT_APP_API_BASE_URL points a local run at a local backend.
+// The default stays the remote HTTPS API when that variable is unset.
+export const API_BASE_URL =
+  process.env.REACT_APP_API_BASE_URL || "https://34.3.108.45.sslip.io";
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -94,6 +96,37 @@ export const generateTts = async (ttsRequest: TtsRequest): Promise<Blob> => {
   const response = await api.post("/tts", ttsRequest, {
     responseType: "blob",
   });
+  return response.data;
+};
+
+/**
+ * Stored StyleTTS audio. Standard voices keep using POST /tts-dual-voice
+ * with a text string. This request names the novel, chapter, and paragraph
+ * and returns the Opus file already stored for that paragraph.
+ * paragraph "title" is the chapter title, a number i is paragraph i, and
+ * "chapter" is the whole-chapter file.
+ */
+export interface StudentParagraphAudioRequest {
+  novel: string;
+  chapter: number;
+  paragraph: number | "title" | "chapter";
+}
+
+export const fetchStudentParagraphAudio = async (
+  request: StudentParagraphAudioRequest
+): Promise<Blob> => {
+  const response = await api.get("/student-audio/paragraph", {
+    params: {
+      novel: request.novel,
+      chapter: request.chapter,
+      paragraph: request.paragraph,
+    },
+    responseType: "blob",
+  });
+
+  if (!response.data || response.data.size === 0) {
+    throw new Error("Received empty response from recorded audio");
+  }
   return response.data;
 };
 

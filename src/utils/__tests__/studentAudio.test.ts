@@ -3,6 +3,7 @@ import {
   studentAudioAvailable,
   studentAudioSlug,
   studentObjectKey,
+  studentParagraphQuery,
 } from "../studentAudio";
 
 describe("student audio prefix", () => {
@@ -34,6 +35,22 @@ describe("student audio prefix", () => {
     expect(() =>
       studentObjectKey("space-chronicles", 1, "0.opus")
     ).toThrow(/not recorded/i);
+  });
+
+  it("sends the title separately from paragraph index 0", () => {
+    expect(studentParagraphQuery({ paragraphNumber: 0 })).toBe("title");
+    expect(
+      studentParagraphQuery({ paragraphNumber: 0, sourceIndex: 0 })
+    ).toBe("title");
+    expect(
+      studentParagraphQuery({ paragraphNumber: 1, sourceIndex: 0 })
+    ).toBe(0);
+    expect(
+      studentParagraphQuery({ paragraphNumber: 6, sourceIndex: 5 })
+    ).toBe(5);
+    expect(() =>
+      studentParagraphQuery({ paragraphNumber: 1 })
+    ).toThrow(/no recorded audio/i);
   });
 
   it("rejects file names outside the chapter contract", () => {

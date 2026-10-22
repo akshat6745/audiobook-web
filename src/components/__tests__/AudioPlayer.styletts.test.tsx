@@ -3,11 +3,8 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import AudioPlayer from "../AudioPlayer";
 import TTSService from "../../services/ttsService";
-import api from "../../services/api";
-import {
-  STYLETTS_LABEL,
-  clearStudentManifestCache,
-} from "../../utils/studentAudio";
+import { fetchStudentParagraphAudio } from "../../services/api";
+import { STYLETTS_LABEL } from "../../utils/studentAudio";
 
 jest.mock("../../services/ttsService", () => ({
   __esModule: true,
@@ -21,16 +18,11 @@ jest.mock("../../services/api", () => ({
   __esModule: true,
   default: { get: jest.fn() },
   API_BASE_URL: "http://localhost",
+  fetchStudentParagraphAudio: jest.fn(),
 }));
 
 const mockTTS = TTSService as jest.Mocked<typeof TTSService>;
-const mockApi = api as jest.Mocked<typeof api>;
-
-const manifest = {
-  title: { file: "title.opus" },
-  paragraphs: [{ index: 5, file: "5.opus", silent: true }],
-  chapter_file: { file: "chapter.opus" },
-};
+const mockStudentAudio = fetchStudentParagraphAudio as jest.Mock;
 
 function renderPlayer(novelName: string) {
   return render(
@@ -51,21 +43,15 @@ function renderPlayer(novelName: string) {
 
 describe("StyleTTS voice option", () => {
   beforeEach(() => {
-    clearStudentManifestCache();
     jest.clearAllMocks();
     mockTTS.generateDualVoiceTTS.mockResolvedValue({
       success: true,
       audioBlob: new Blob(["default-voice"], { type: "audio/mpeg" }),
       audioUrl: "blob:default",
     });
-    mockApi.get.mockImplementation(async (path: string) => {
-      if (String(path).endsWith("manifest.json")) {
-        return { data: manifest };
-      }
-      return {
-        data: new Blob(["opus"], { type: "audio/ogg" }),
-      };
-    });
+    mockStudentAudio.mockResolvedValue(
+      new Blob(["opus"], { type: "audio/ogg" })
+    );
     window.HTMLMediaElement.prototype.play = jest
       .fn()
       .mockResolvedValue(undefined);
@@ -97,22 +83,21 @@ describe("StyleTTS voice option", () => {
     });
 
     await waitFor(() => {
-      const paths = mockApi.get.mock.calls.map((call) => String(call[0]));
-      expect(
-        paths.some((path) =>
-          path.includes(
-            "audio-student/styletts2-eye-v1/the-eye-of-the-world/chapter_1/manifest.json"
-          )
-        )
-      ).toBe(true);
-      expect(
-        paths.some((path) => path.endsWith("/title.opus"))
-      ).toBe(true);
-      expect(paths.some((path) => path.endsWith("/5.opus"))).toBe(true);
+      expect(mockStudentAudio).toHaveBeenCalledWith({
+        novel: "the-eye-of-the-world",
+        chapter: 1,
+        paragraph: "title",
+      });
+      expect(mockStudentAudio).toHaveBeenCalledWith({
+        novel: "the-eye-of-the-world",
+        chapter: 1,
+        paragraph: 5,
+      });
     });
-    const paths = mockApi.get.mock.calls.map((call) => String(call[0]));
-    expect(paths.some((path) => path.includes("/audio/"))).toBe(false);
-    expect(paths.some((path) => path.endsWith("/chapter.opus"))).toBe(false);
+    for (const [request] of mockStudentAudio.mock.calls) {
+      expect(request).not.toHaveProperty("text");
+      expect(["title", 5]).toContain(request.paragraph);
+    }
     expect(mockTTS.generateDualVoiceTTS).toHaveBeenCalledTimes(defaultCalls);
 
     const selects = screen.getAllByRole("combobox");
@@ -148,7 +133,7 @@ describe("StyleTTS voice option", () => {
     await waitFor(() => {
       expect(mockTTS.generateDualVoiceTTS).toHaveBeenCalled();
     });
-    expect(mockApi.get).not.toHaveBeenCalled();
+    expect(mockStudentAudio).not.toHaveBeenCalled();
     expect(screen.getByTestId("reading-voice")).toHaveValue("default");
   });
 });

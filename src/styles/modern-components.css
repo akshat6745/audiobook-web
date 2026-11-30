@@ -8,9 +8,9 @@
 }
 
 .glass-dark {
-  background: rgba(15, 23, 42, 0.6);
+  background: rgba(27, 25, 29, 0.6);
   backdrop-filter: blur(8px);
-  border: 1px solid rgba(71, 85, 105, 0.3);
+  border: 1px solid rgba(51, 47, 54, 0.3);
 }
 
 /* Enhanced Loading Spinner */
@@ -31,8 +31,8 @@
 /* Modern Audio Player */
 .audio-player {
   backdrop-filter: blur(8px);
-  background: rgba(15, 23, 42, 0.8);
-  border: 1px solid rgba(71, 85, 105, 0.3);
+  background: rgba(27, 25, 29, 0.8);
+  border: 1px solid rgba(51, 47, 54, 0.3);
 }
 
 /* Enhanced Chapter Content */
@@ -48,9 +48,9 @@
 }
 
 .paragraph-item.active {
-  background: rgba(14, 165, 233, 0.1);
-  border-left: 4px solid #0ea5e9;
-  box-shadow: 0 4px 15px rgba(14, 165, 233, 0.2);
+  background: rgba(232, 182, 107, 0.1);
+  border-left: 4px solid #E8B66B;
+  box-shadow: 0 4px 15px rgba(232, 182, 107, 0.2);
 }
 
 /* Modern Button Animations */
@@ -79,7 +79,7 @@
   transform: translateY(-4px) scale(1.01);
   box-shadow:
     0 15px 20px -5px rgba(0, 0, 0, 0.2),
-    0 0 20px rgba(14, 165, 233, 0.15);
+    0 0 20px rgba(232, 182, 107, 0.15);
 }
 
 /* Modern Chapter List */
@@ -96,7 +96,7 @@
   left: 0;
   width: 3px;
   height: 100%;
-  background: linear-gradient(to bottom, #0ea5e9, #8b5cf6);
+  background: linear-gradient(to bottom, #E8B66B, #E09A6E);
   transform: scaleY(0);
   transition: transform 0.2s ease;
 }
@@ -106,7 +106,7 @@
 }
 
 .chapter-item:hover {
-  background: rgba(14, 165, 233, 0.05);
+  background: rgba(232, 182, 107, 0.05);
   transform: translateX(4px);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
@@ -118,17 +118,17 @@
 }
 
 .upload-dropzone {
-  border: 2px dashed rgba(71, 85, 105, 0.5);
+  border: 2px dashed rgba(51, 47, 54, 0.5);
   transition: all 0.2s ease-in-out;
   position: relative;
   overflow: hidden;
 }
 
 .upload-dropzone.drag-over {
-  border-color: #0ea5e9;
-  background: rgba(14, 165, 233, 0.1);
+  border-color: #E8B66B;
+  background: rgba(232, 182, 107, 0.1);
   transform: scale(1.01);
-  box-shadow: 0 0 20px rgba(14, 165, 233, 0.2);
+  box-shadow: 0 0 20px rgba(232, 182, 107, 0.2);
 }
 
 /* Shake animation for errors */
@@ -180,21 +180,21 @@
 
 /* Text gradient utilities */
 .text-gradient {
-  background: linear-gradient(135deg, #3b82f6, #8b5cf6, #06b6d4);
+  background: linear-gradient(135deg, #E8B66B, #E09A6E, #F6D49A);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
 
 .text-gradient-primary {
-  background: linear-gradient(135deg, #0ea5e9, #3b82f6);
+  background: linear-gradient(135deg, #E8B66B, #E8B66B);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
 
 .text-gradient-accent {
-  background: linear-gradient(135deg, #d946ef, #8b5cf6);
+  background: linear-gradient(135deg, #d946ef, #E09A6E);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -202,9 +202,9 @@
 
 /* Focus ring utility */
 .focus-ring:focus {
-  outline: 2px solid rgba(14, 165, 233, 0.8);
+  outline: 2px solid rgba(232, 182, 107, 0.8);
   outline-offset: 2px;
-  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.15);
+  box-shadow: 0 0 0 3px rgba(232, 182, 107, 0.15);
 }
 
 /* Line clamp utilities */
@@ -231,18 +231,18 @@
 }
 
 .custom-scrollbar::-webkit-scrollbar-track {
-  background: rgba(30, 41, 59, 0.5);
+  background: rgba(37, 34, 40, 0.5);
   border-radius: 4px;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #3b82f6, #1d4ed8);
+  background: linear-gradient(180deg, #E8B66B, #cf9a4f);
   border-radius: 4px;
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(180deg, #2563eb, #1e40af);
+  background: linear-gradient(180deg, #E8B66B, #cf9a4f);
 }
 
 /* Responsive adjustments */

@@ -9,7 +9,18 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import ChapterContent from "../components/ChapterContent";
 import AudioPlayer from "../components/AudioPlayer";
 import LoadingSpinner from "../components/LoadingSpinner";
-import { fetchChapterContent, saveUserProgress, fetchChapters, API_BASE_URL } from "../services/api";
+import {
+  fetchChapterContent,
+  fetchChapters,
+  fetchUserProgressForNovel,
+  API_BASE_URL,
+} from "../services/api";
+import {
+  progressSync,
+  parseServerTime,
+  samePlace,
+  Position,
+} from "../services/progressSync";
 import { ChapterContent as ChapterContentType, Paragraph } from "../types";
 import {
   getCurrentUsername,
@@ -45,7 +56,13 @@ const ChapterContentPage: React.FC = () => {
   >(null);
   const [showAudioPlayer, setShowAudioPlayer] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
-  const [isAutoScrolling, setIsAutoScrolling] = useState(false);
+  const [, setIsAutoScrolling] = useState(false);
+  // Set when we restored the reader to the server's saved paragraph.
+  const [resumedHere, setResumedHere] = useState(false);
+  // How far the narration is through the active paragraph (0–1).
+  const [paragraphProgress, setParagraphProgress] = useState(0);
+  // The bookmark moved on another device while this tab was in the background.
+  const [movedElsewhere, setMovedElsewhere] = useState<Position | null>(null);
 
   // Store last chapter information from navigation state
   const [lastChapterNumber, setLastChapterNumber] = useState<number | null>(
@@ -150,14 +167,130 @@ const ChapterContentPage: React.FC = () => {
     }
   }, [navigationState, fetchLastChapterNumber]);
 
-  // Save reading progress when chapter loads
+  const novelKey = novelName ? decodeURIComponent(novelName) : "";
+
+  // Display index (-1 = title, k = paragraphs[k]) <-> backend index (0-based
+  // into content, title not counted; the title line maps to 0 like the app).
+  const toBackendIndex = useCallback(
+    (displayIndex: number): number =>
+      displayIndex < 0 ? 0 : paragraphs[displayIndex]?.index ?? displayIndex,
+    [paragraphs]
+  );
+  const toDisplayIndex = useCallback(
+    (backendIndex: number): number => {
+      const k = paragraphs.findIndex((p, i) => (p.index ?? i) >= backendIndex);
+      return k === -1 ? Math.max(0, paragraphs.length - 1) : k;
+    },
+    [paragraphs]
+  );
+
+  const scrollToParagraph = useCallback((displayIndex: number) => {
+    window.setTimeout(() => {
+      const el = document.querySelector(
+        `[data-paragraph-index="${displayIndex}"]`
+      ) as HTMLElement | null;
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 300);
+  }, []);
+
+  // Opening a chapter records the chapter (the server keeps its paragraph if
+  // it's the same chapter), then restores the exact paragraph saved by any
+  // device, the app included.
   useEffect(() => {
-    if (username && novelName && currentChapterNumber && chapterContent) {
-      saveUserProgress(novelName, currentChapterNumber).catch(
-        console.error
-      );
+    if (!username || !novelKey || !chapterContent || paragraphs.length === 0) {
+      return;
     }
-  }, [username, novelName, currentChapterNumber, chapterContent]);
+    let cancelled = false;
+    setResumedHere(false);
+    setMovedElsewhere(null);
+    fetchUserProgressForNovel(novelKey)
+      .then((server) => {
+        if (cancelled) return;
+        if (
+          server?.lastChapterRead === currentChapterNumber &&
+          server.lastParagraphIndex != null &&
+          !progressSync.hasPending(novelKey)
+        ) {
+          const k = toDisplayIndex(server.lastParagraphIndex);
+          if (k > 0) {
+            setActiveParagraphIndex(k);
+            setResumedHere(true);
+            scrollToParagraph(k);
+          }
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) progressSync.recordChapter(novelKey, currentChapterNumber);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [username, novelKey, currentChapterNumber, chapterContent, paragraphs]);
+
+  // While listening, every paragraph change is the new bookmark.
+  useEffect(() => {
+    if (!username || !novelKey || !showAudioPlayer) return;
+    if (activeParagraphIndex === null || paragraphs.length === 0) return;
+    progressSync.recordParagraph(
+      novelKey,
+      currentChapterNumber,
+      toBackendIndex(activeParagraphIndex)
+    );
+  }, [
+    username,
+    novelKey,
+    showAudioPlayer,
+    activeParagraphIndex,
+    currentChapterNumber,
+    paragraphs,
+    toBackendIndex,
+  ]);
+
+  // Back on this tab: if another device (the phone) moved the bookmark,
+  // follow it, unless this tab is mid-listen.
+  useEffect(() => {
+    if (!username || !novelKey) return;
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      fetchUserProgressForNovel(novelKey)
+        .then((server) => {
+          if (!server) return;
+          const pos: Position = {
+            chapter: server.lastChapterRead,
+            paragraph: server.lastParagraphIndex ?? null,
+          };
+          const takeServer = progressSync.reconcile(
+            novelKey,
+            pos,
+            parseServerTime(server.lastReadDate)
+          );
+          if (!takeServer || showAudioPlayer) return;
+          if (samePlace(pos, progressSync.lastAcked(novelKey))) return;
+          if (pos.chapter === currentChapterNumber) {
+            if (pos.paragraph != null) {
+              const k = toDisplayIndex(pos.paragraph);
+              setActiveParagraphIndex(k);
+              setResumedHere(true);
+              scrollToParagraph(k);
+            }
+          } else {
+            setMovedElsewhere(pos);
+          }
+        })
+        .catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [
+    username,
+    novelKey,
+    currentChapterNumber,
+    showAudioPlayer,
+    toDisplayIndex,
+    scrollToParagraph,
+  ]);
 
   // Update chapter input value when chapter changes
   useEffect(() => {
@@ -213,6 +346,9 @@ const ChapterContentPage: React.FC = () => {
     setActiveParagraphIndex(index);
     setShowAudioPlayer(true);
   };
+
+  // A new paragraph starts un-inked.
+  useEffect(() => setParagraphProgress(0), [activeParagraphIndex]);
 
   const handleParagraphChange = (index: number) => {
     // Map audio player index back to display index
@@ -367,7 +503,7 @@ const ChapterContentPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-dark-950 via-dark-900 to-dark-800 flex items-center justify-center pt-24">
+      <div className="min-h-screen bg-lamp-bg flex items-center justify-center pt-24">
         <div className="text-center">
           <LoadingSpinner
             size="xl"
@@ -381,7 +517,7 @@ const ChapterContentPage: React.FC = () => {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-dark-950 via-dark-900 to-dark-800 pt-24 px-4">
+      <div className="min-h-screen bg-lamp-bg pt-24 px-4">
         <div className="max-w-2xl mx-auto">
           <div className="glass-dark p-8 rounded-2xl border border-red-500/20 shadow-glow-lg">
             <div className="w-16 h-16 mx-auto mb-6 bg-gradient-to-br from-red-400 to-red-600 rounded-full flex items-center justify-center">
@@ -456,9 +592,9 @@ const ChapterContentPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-dark-950 via-dark-900 to-dark-800 relative">
+    <div className="min-h-screen bg-lamp-bg relative">
       {/* Background effects */}
-      <div className="fixed inset-0 bg-mesh opacity-20 pointer-events-none" />
+      
 
       {/* Chapter Header - Modern floating design */}
       <div className="fixed top-20 left-0 right-0 z-40 px-4">
@@ -623,7 +759,7 @@ const ChapterContentPage: React.FC = () => {
                 <button
                   onClick={handleDownloadChapter}
                   disabled={isDownloading}
-                  className="btn-modern px-4 py-2 bg-gradient-to-r from-orange-500 to-red-600 hover:from-orange-600 hover:to-red-700 text-white rounded-lg font-medium transition-all duration-300 focus-ring disabled:opacity-50 disabled:cursor-not-allowed shadow-lg hover:shadow-xl"
+                  className="btn-modern px-4 py-2 border border-lamp-outline text-lamp-text hover:border-lamp-primary/60 rounded-lg font-medium transition-all duration-300 focus-ring disabled:opacity-50 disabled:cursor-not-allowed shadow-lg hover:shadow-xl"
                   title="Download Chapter as MP3"
                 >
                   <span className="flex items-center space-x-2">
@@ -653,8 +789,39 @@ const ChapterContentPage: React.FC = () => {
         </div>
       </div>
 
+      {movedElsewhere && (
+        <div className="fixed top-24 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-full bg-dark-900/95 border border-white/10 px-4 py-2 text-sm shadow-lg">
+          <span>
+            You moved to chapter {movedElsewhere.chapter} on another device.
+          </span>
+          <button
+            className="font-semibold text-amber-300 hover:text-amber-200"
+            onClick={() => {
+              const target = movedElsewhere.chapter;
+              setMovedElsewhere(null);
+              navigate(
+                `/novels/${encodeURIComponent(novelName!)}/chapters/${target}`,
+                { state: { lastChapterNumber } }
+              );
+            }}
+          >
+            Go there
+          </button>
+          <button
+            aria-label="Dismiss"
+            className="text-dark-400 hover:text-white"
+            onClick={() => setMovedElsewhere(null)}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* Chapter Content */}
-      <div className="pt-40 pb-8" ref={contentContainerRef}>
+      <div
+        className={`pt-40 ${showAudioPlayer ? "pb-48" : "pb-8"}`}
+        ref={contentContainerRef}
+      >
         <ChapterContent
           paragraphs={paragraphs}
           activeParagraphIndex={activeParagraphIndex}
@@ -666,18 +833,9 @@ const ChapterContentPage: React.FC = () => {
           isLastChapter={isLastChapter}
           lastChapterNumber={lastChapterNumber}
           novelName={novelName ? decodeURIComponent(novelName) : undefined}
+          activeProgress={showAudioPlayer ? paragraphProgress : undefined}
         />
       </div>
-
-      {/* Auto-scroll indicator */}
-      {isAutoScrolling && (
-        <div className="fixed top-20 right-4 z-40 bg-primary-500/90 text-white px-4 py-2 rounded-full shadow-lg backdrop-blur-sm border border-primary-400/50 animate-fade-in">
-          <div className="flex items-center space-x-2 text-sm font-medium">
-            <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-            <span>Auto-scrolling to current paragraph</span>
-          </div>
-        </div>
-      )}
 
       {/* Audio Player */}
       {showAudioPlayer &&
@@ -699,6 +857,8 @@ const ChapterContentPage: React.FC = () => {
             chapterName={chapterContent?.chapterTitle}
             currentChapterNumber={currentChapterNumber}
             lastChapterNumber={lastChapterNumber}
+            novelName={novelName ? decodeURIComponent(novelName) : undefined}
+            onProgress={setParagraphProgress}
           />
         )}
 
@@ -707,19 +867,25 @@ const ChapterContentPage: React.FC = () => {
         <div className="px-4 pb-8">
           <button
             onClick={() => {
-              // Start from chapter title if it exists, otherwise start from first paragraph
-              const startIndex = chapterContent?.chapterTitle ? -1 : 0;
+              // Resume at the restored paragraph; otherwise start from the
+              // chapter title if it exists, else the first paragraph.
+              const startIndex =
+                resumedHere && activeParagraphIndex !== null
+                  ? activeParagraphIndex
+                  : chapterContent?.chapterTitle
+                    ? -1
+                    : 0;
               setActiveParagraphIndex(startIndex);
               setShowAudioPlayer(true);
             }}
-            className="w-full p-4 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-[1.02] font-medium"
+            className="mx-auto block w-full max-w-[680px] rounded-full bg-lamp-primary p-4 font-semibold text-lamp-onPrimary transition-transform hover:scale-[1.01] active:scale-[0.99]"
           >
             <div className="flex items-center justify-center gap-3">
               <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20">
                 <path d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.617.816L4.29 13.5A1 1 0 014 12.5v-5a1 1 0 01.29-.707l4.093-3.316zM15.657 5.343a1 1 0 011.414 0 7 7 0 010 9.9 1 1 0 11-1.414-1.414 5 5 0 000-7.072 1 1 0 010-1.414z" />
                 <path d="M13.243 7.757a1 1 0 011.414 0 3 3 0 010 4.243 1 1 0 11-1.414-1.414 1 1 0 000-1.414 1 1 0 010-1.415z" />
               </svg>
-              Start Audio Playback
+              {resumedHere ? "Resume listening here" : "Start Audio Playback"}
             </div>
           </button>
         </div>

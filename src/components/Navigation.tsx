@@ -1,14 +1,14 @@
 import React, { useState, useEffect } from "react";
-import { Link, useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { getCurrentUsername, clearUserSession } from "../utils/config";
 import { forgetGoogleSelection } from "../services/googleIdentity";
 import LinkGoogleAccount from "./LinkGoogleAccount";
 
 const Navigation: React.FC = () => {
   const navigate = useNavigate();
-  const location = useLocation();
   const username = getCurrentUsername();
   const [isScrolled, setIsScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -26,108 +26,61 @@ const Navigation: React.FC = () => {
     navigate("/login");
   };
 
-  const isActivePath = (path: string) => {
-    return location.pathname === path || location.pathname.startsWith(path);
-  };
 
   return (
     <nav
-      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
-        isScrolled ? "glass-dark shadow-glow-lg" : "bg-transparent"
+      className={`fixed inset-x-0 top-0 z-50 transition-colors duration-300 ${
+        isScrolled ? "border-b border-lamp-outline bg-lamp-bg/85 backdrop-blur" : "bg-transparent"
       }`}
     >
-      <div className="max-w-7xl mx-auto px-4 py-4">
-        <div className="flex items-center justify-between">
-          {/* Logo and Brand */}
-          <div className="flex items-center space-x-8">
-            <Link
-              to="/novels"
-              className="group flex items-center space-x-3 text-2xl font-bold text-gradient hover:scale-105 transition-all duration-300"
+      <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
+        <Link to="/novels" className="group flex items-center gap-2.5">
+          <span
+            aria-hidden
+            className="h-2.5 w-2.5 rounded-full bg-lamp-primary shadow-[0_0_14px_3px_rgba(232,182,107,0.45)] transition-shadow group-hover:shadow-[0_0_20px_6px_rgba(232,182,107,0.55)]"
+          />
+          <span className="font-serif text-lg font-semibold tracking-tight text-lamp-text">
+            Speaking Books
+          </span>
+        </Link>
+
+        {username && (
+          <div className="relative">
+            <button
+              onClick={() => setMenuOpen((o) => !o)}
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              aria-label="Account"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-lamp-outline bg-lamp-surface font-semibold text-lamp-primary hover:border-lamp-primary/60"
             >
-              <div className="relative">
-                <div className="absolute inset-0 bg-primary-500/20 rounded-xl blur-lg group-hover:blur-xl transition-all duration-300" />
-                <div className="relative bg-gradient-to-br from-primary-400 to-primary-600 p-3 rounded-xl shadow-glow">
-                  <svg
-                    className="w-6 h-6 text-white"
-                    fill="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z" />
-                  </svg>
-                </div>
-              </div>
-              <span className="bg-gradient-to-r from-primary-400 via-accent-400 to-primary-500 bg-clip-text text-transparent">
-                AudioLibrary
-              </span>
-            </Link>
-
-            {/* Navigation Links */}
-            <div className="hidden md:flex items-center space-x-6">
-              <Link
-                to="/novels"
-                className={`px-4 py-2 rounded-lg font-medium transition-all duration-300 ${
-                  isActivePath("/novels")
-                    ? "bg-primary-500/20 text-primary-300 shadow-glow"
-                    : "text-slate-300 hover:text-white hover:bg-white/5"
-                }`}
-              >
-                <span className="flex items-center space-x-2">
-                  <svg
-                    className="w-4 h-4"
-                    fill="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-                  </svg>
-                  <span>Novels</span>
-                </span>
-              </Link>
-            </div>
-          </div>
-
-          {/* User Menu */}
-          <div className="flex items-center space-x-4">
-            {username && (
+              {username.charAt(0).toUpperCase()}
+            </button>
+            {menuOpen && (
               <>
-                <div className="hidden md:flex items-center space-x-3 px-4 py-2 glass rounded-lg">
-                  <div className="w-8 h-8 bg-gradient-to-br from-primary-400 to-accent-500 rounded-full flex items-center justify-center">
-                    <span className="text-white font-semibold text-sm">
-                      {username.charAt(0).toUpperCase()}
-                    </span>
-                  </div>
-                  <div className="text-sm">
-                    <p className="text-slate-300">Welcome back,</p>
-                    <p className="text-white font-semibold">{username}</p>
-                  </div>
-                </div>
-
-                <LinkGoogleAccount />
-
-                <button
-                  onClick={handleLogout}
-                  className="btn-modern px-6 py-2 bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 text-white rounded-lg font-medium shadow-lg hover:shadow-glow transition-all duration-300 focus-ring"
+                <div className="fixed inset-0" onClick={() => setMenuOpen(false)} />
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2 w-64 rounded-xl border border-lamp-outline bg-lamp-surface p-2 shadow-2xl"
                 >
-                  <span className="flex items-center space-x-2">
-                    <svg
-                      className="w-4 h-4"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
-                      />
-                    </svg>
-                    <span>Logout</span>
-                  </span>
-                </button>
+                  <p className="px-3 pb-2 pt-1 text-[11px] font-semibold tracking-[0.14em] text-lamp-muted">
+                    SIGNED IN AS
+                  </p>
+                  <p className="truncate px-3 pb-3 text-sm text-lamp-text">{username}</p>
+                  <div className="border-t border-lamp-outline px-1 pt-2">
+                    <LinkGoogleAccount />
+                  </div>
+                  <button
+                    role="menuitem"
+                    onClick={handleLogout}
+                    className="mt-1 w-full rounded-lg px-3 py-2 text-left text-sm text-lamp-text hover:bg-white/5"
+                  >
+                    Log out
+                  </button>
+                </div>
               </>
             )}
           </div>
-        </div>
+        )}
       </div>
     </nav>
   );

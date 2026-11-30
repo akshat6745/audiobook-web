@@ -14,6 +14,8 @@ import { getCurrentUsername } from "./utils/config";
 import "./styles/globals.css";
 import "./styles/components.css";
 import "./styles/modern-components.css";
+import "./styles/lamplight.css";
+import { FxProvider } from "./effects/fx";
 
 // Protected Route component
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({
@@ -26,7 +28,8 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({
 const App: React.FC = () => {
   return (
     <Router>
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-slate-100">
+      <FxProvider>
+      <div className="min-h-screen bg-lamp-bg text-lamp-text">
         {/* Main content */}
         <div className="relative">
           <Routes>
@@ -62,6 +65,7 @@ const App: React.FC = () => {
           </Routes>
         </div>
       </div>
+      </FxProvider>
     </Router>
   );
 };

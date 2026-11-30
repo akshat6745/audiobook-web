@@ -17,7 +17,7 @@
 }
 
 .dark .audio-player {
-  background-color: rgba(31, 41, 55, 0.95);
+  background-color: rgba(37, 34, 40, 0.95);
 }
 
 /* Chapter Content */
@@ -59,12 +59,12 @@
 }
 
 .chapter-item:hover {
-  background-color: rgba(59, 130, 246, 0.05);
+  background-color: rgba(232, 182, 107, 0.05);
   transform: translateX(2px);
 }
 
 .dark .chapter-item:hover {
-  background-color: rgba(59, 130, 246, 0.1);
+  background-color: rgba(232, 182, 107, 0.1);
 }
 
 /* Upload Modal */
@@ -78,17 +78,17 @@
 }
 
 .upload-dropzone.drag-over {
-  border-color: #3b82f6;
-  background-color: rgba(59, 130, 246, 0.05);
+  border-color: #E8B66B;
+  background-color: rgba(232, 182, 107, 0.05);
 }
 
 .dark .upload-dropzone {
-  border-color: #4b5563;
+  border-color: #332F36;
 }
 
 .dark .upload-dropzone.drag-over {
-  border-color: #3b82f6;
-  background-color: rgba(59, 130, 246, 0.1);
+  border-color: #E8B66B;
+  background-color: rgba(232, 182, 107, 0.1);
 }
 
 /* Responsive adjustments */
@@ -108,11 +108,11 @@
 
 /* Text selection styling */
 ::selection {
-  background-color: rgba(59, 130, 246, 0.3);
+  background-color: rgba(232, 182, 107, 0.3);
 }
 
 .dark ::selection {
-  background-color: rgba(59, 130, 246, 0.4);
+  background-color: rgba(232, 182, 107, 0.4);
 }
 
 /* Scrollbar styling */
@@ -134,15 +134,15 @@
 }
 
 .dark ::-webkit-scrollbar-track {
-  background: #1e293b;
+  background: #1B191D;
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: #475569;
+  background: #4a4550;
 }
 
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: #64748b;
+  background: #6f6972;
 }
 
 /* Focus styles for accessibility */
@@ -152,7 +152,7 @@
 }
 
 .focus\:ring-2:focus {
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.5);
+  box-shadow: 0 0 0 2px rgba(232, 182, 107, 0.5);
 }
 
 /* Line clamp utility */

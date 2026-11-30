@@ -302,7 +302,7 @@ const LoginPage: React.FC = () => {
             <p className="text-xs text-slate-300 font-medium">Free Forever</p>
           </div>
           <div className="glass-dark p-4 rounded-xl border border-slate-700/30 text-center">
-            <div className="w-8 h-8 bg-gradient-to-br from-purple-400 to-purple-600 rounded-lg mx-auto mb-2 flex items-center justify-center">
+            <div className="w-8 h-8 bg-gradient-to-br from-accent-400 to-accent-600 rounded-lg mx-auto mb-2 flex items-center justify-center">
               <svg
                 className="w-4 h-4 text-white"
                 fill="none"

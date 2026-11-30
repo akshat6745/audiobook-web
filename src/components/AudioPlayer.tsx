@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import Draggable from "react-draggable";
 import { Paragraph, EnhancedParagraph, VoiceOption } from "../types";
 import {
   SPEED_OPTIONS,
@@ -7,6 +6,7 @@ import {
   DEFAULT_DIALOGUE_VOICE,
   NARRATOR_VOICES,
   DIALOGUE_VOICES,
+  parseNovelName,
 } from "../utils/config";
 import {
   initializeEnhancedParagraphs,
@@ -46,6 +46,9 @@ interface AudioPlayerProps {
   chapterName?: string; // Chapter name to be played as first audio
   currentChapterNumber?: number; // Current chapter number for validation
   lastChapterNumber?: number | null; // Last chapter number for validation
+  novelName?: string; // Novel name for Media Session metadata
+  /** 0–1 through the current paragraph's audio (drives the reader's ink). */
+  onProgress?: (fraction: number) => void;
 }
 
 const AudioPlayer: React.FC<AudioPlayerProps> = ({
@@ -63,7 +66,11 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   chapterName,
   currentChapterNumber,
   lastChapterNumber,
+  novelName,
+  onProgress,
 }) => {
+  const onProgressRef = useRef(onProgress);
+  onProgressRef.current = onProgress;
   const [isPlaying, setIsPlaying] = useState(false);
   const [selectedVoice, setSelectedVoice] = useState(initialNarratorVoice);
   const [dialogueVoice, setDialogueVoice] = useState(initialDialogueVoice);
@@ -77,7 +84,6 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const [isExpanded, setIsExpanded] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const nodeRef = useRef<HTMLDivElement | null>(null);
   const loadingRef = useRef<Set<number>>(new Set()); // Track which paragraphs are currently loading
 
   const enhancedParagraphsRef = useRef(enhancedParagraphs);
@@ -88,7 +94,9 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   // Initialize enhanced paragraphs from basic paragraphs
   useEffect(() => {
     if (chapterName) {
-      setEnhancedParagraphs(initializeEnhancedParagraphsWithChapter(paragraphs, chapterName));
+      setEnhancedParagraphs(
+        initializeEnhancedParagraphsWithChapter(paragraphs, chapterName),
+      );
     } else {
       setEnhancedParagraphs(initializeEnhancedParagraphs(paragraphs));
     }
@@ -111,10 +119,10 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const updateParagraph = useCallback(
     (index: number, updates: Partial<EnhancedParagraph>) => {
       setEnhancedParagraphs((prev) =>
-        updateParagraphInList(prev, index, updates)
+        updateParagraphInList(prev, index, updates),
       );
     },
-    []
+    [],
   );
 
   // Aggressive audio preloading for seamless paragraph changes
@@ -122,7 +130,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
     async (centerIndex: number) => {
       const paragraphsToLoad = getParagraphsToLoad(
         enhancedParagraphsRef.current,
-        centerIndex
+        centerIndex,
       );
 
       // Load paragraphs in priority order (current first, then next ones until MIN_CHARACTERS)
@@ -144,7 +152,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
           const result = await generateAudioForParagraph(
             currentParagraph,
             selectedVoice,
-            dialogueVoice
+            dialogueVoice,
           );
 
           if (result.success && result.audioBlob && result.audioUrl) {
@@ -171,7 +179,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         }
       }
     },
-    [selectedVoice, dialogueVoice, updateParagraph]
+    [selectedVoice, dialogueVoice, updateParagraph],
   );
 
   // Preload audio for current paragraph and adjacent ones
@@ -215,6 +223,90 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
     }
   }, [playbackSpeed]);
 
+  // ── Media Session API: "Now Playing" OS/browser notifications ──
+  useEffect(() => {
+    if (!("mediaSession" in navigator)) return;
+
+    const title =
+      chapterName ||
+      (currentChapterNumber ? `Chapter ${currentChapterNumber}` : "Audiobook");
+    const artist = novelName || "Audiobook";
+    const currentParagraph = enhancedParagraphs[currentParagraphIndex];
+    const paragraphSnippet = currentParagraph?.text?.slice(0, 60) || "";
+
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title,
+      artist,
+      album: novelName || "Audiobook",
+      ...(paragraphSnippet && { artwork: [] }),
+    });
+  }, [
+    chapterName,
+    novelName,
+    currentChapterNumber,
+    currentParagraphIndex,
+    enhancedParagraphs,
+  ]);
+
+  // Update Media Session playback state
+  useEffect(() => {
+    if (!("mediaSession" in navigator)) return;
+    navigator.mediaSession.playbackState = isPlaying ? "playing" : "paused";
+  }, [isPlaying]);
+
+  // Register Media Session action handlers
+  useEffect(() => {
+    if (!("mediaSession" in navigator)) return;
+
+    const handlers: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
+      ["play", () => handlePlay()],
+      ["pause", () => handlePause()],
+      ["previoustrack", () => handlePrevious()],
+      ["nexttrack", () => handleNext()],
+      [
+        "seekbackward",
+        (details) => {
+          if (audioRef.current) {
+            audioRef.current.currentTime = Math.max(
+              0,
+              audioRef.current.currentTime - (details.seekOffset ?? 10),
+            );
+          }
+        },
+      ],
+      [
+        "seekforward",
+        (details) => {
+          if (audioRef.current) {
+            audioRef.current.currentTime = Math.min(
+              audioRef.current.duration || 0,
+              audioRef.current.currentTime + (details.seekOffset ?? 10),
+            );
+          }
+        },
+      ],
+    ];
+
+    for (const [action, handler] of handlers) {
+      try {
+        navigator.mediaSession.setActionHandler(action, handler);
+      } catch (_) {
+        /* unsupported action */
+      }
+    }
+
+    return () => {
+      for (const [action] of handlers) {
+        try {
+          navigator.mediaSession.setActionHandler(action, null);
+        } catch (_) {
+          /* ignore */
+        }
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentParagraphIndex, enhancedParagraphs, isPlaying, playbackSpeed]);
+
   // Add event listeners for progress tracking
   useEffect(() => {
     const audio = audioRef.current;
@@ -222,6 +314,11 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
     const handleTimeUpdate = () => {
       setCurrentTime(audio.currentTime);
+      if (audio.duration > 0 && Number.isFinite(audio.duration)) {
+        onProgressRef.current?.(
+          Math.min(1, audio.currentTime / audio.duration),
+        );
+      }
     };
 
     const handleLoadedMetadata = () => {
@@ -293,7 +390,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
           audioUrl = URL.createObjectURL(paragraph.audioBlob);
           // Update the paragraph with the new URL for future use
           const paragraphIndex = enhancedParagraphs.findIndex(
-            (p) => p.paragraphNumber === paragraph.paragraphNumber
+            (p) => p.paragraphNumber === paragraph.paragraphNumber,
           );
           if (paragraphIndex >= 0) {
             updateParagraph(paragraphIndex, { audioUrl });
@@ -302,7 +399,9 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
         // If we have a URL but no blob, the URL might have been revoked
         if (audioUrl && !paragraph.audioBlob) {
-          console.warn("Audio URL exists but blob is missing, may have been cleaned up");
+          console.warn(
+            "Audio URL exists but blob is missing, may have been cleaned up",
+          );
           // Try to regenerate the audio for this paragraph
           preloadAudioRange(currentParagraphIndex);
           return;
@@ -323,7 +422,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         setIsPlaying(true);
       } catch (err) {
         // Check if it's an AbortError due to interrupted play request
-        if (err instanceof DOMException && err.name === 'AbortError') {
+        if (err instanceof DOMException && err.name === "AbortError") {
           // This is expected when paragraph changes interrupt play requests, just return silently
           return;
         }
@@ -343,7 +442,13 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         setIsPlaying(false);
       }
     },
-    [playbackSpeed, currentParagraphIndex, updateParagraph, enhancedParagraphs, preloadAudioRange]
+    [
+      playbackSpeed,
+      currentParagraphIndex,
+      updateParagraph,
+      enhancedParagraphs,
+      preloadAudioRange,
+    ],
   );
 
   const handlePlay = async () => {
@@ -360,10 +465,13 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         return;
       } catch (error) {
         // Check if it's an AbortError due to interrupted play request
-        if (error instanceof DOMException && error.name === 'AbortError') {
+        if (error instanceof DOMException && error.name === "AbortError") {
           // This is expected when paragraph changes interrupt play requests, just continue silently
         } else {
-          console.error("Failed to resume playbook, will try reloading.", error);
+          console.error(
+            "Failed to resume playbook, will try reloading.",
+            error,
+          );
         }
         // Clear the source and fallback to reloading
         audioRef.current.src = "";
@@ -415,7 +523,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
       // Mark for auto-play if was playing
       if (wasPlaying) {
         const playButton = document.querySelector(
-          '[data-testid="play-button"]'
+          '[data-testid="play-button"]',
         );
         if (playButton) {
           playButton.setAttribute("data-auto-play", "true");
@@ -514,275 +622,313 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
     return `${minutes}:${seconds.toString().padStart(2, "0")}`;
   };
 
+  // Keyboard: space = play/pause, ←/→ = paragraph. Only when nothing
+  // interactive has focus, so typing and focused buttons behave normally.
+  const keyHandlers = useRef({ handlePlay, handlePause, handlePrevious, handleNext, isPlaying });
+  keyHandlers.current = { handlePlay, handlePause, handlePrevious, handleNext, isPlaying };
+  useEffect(() => {
+    if (!isVisible) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && t !== document.body && t.closest("input, select, textarea, button, a, [role=button], [contenteditable]")) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const h = keyHandlers.current;
+      if (e.code === "Space") {
+        e.preventDefault();
+        h.isPlaying ? h.handlePause() : h.handlePlay();
+      } else if (e.key === "ArrowRight") {
+        h.handleNext();
+      } else if (e.key === "ArrowLeft") {
+        h.handlePrevious();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isVisible]);
+
+  // Memory: keep audio only around where we are. Paragraphs more than 3
+  // behind are released (re-fetched if the user goes back), so a long
+  // chapter doesn't accumulate every clip it has played.
+  useEffect(() => {
+    const keepFrom = currentParagraphIndex - 3;
+    if (keepFrom <= 0) return;
+    const stale = enhancedParagraphsRef.current.some(
+      (p, i) => i < keepFrom && (p.audioBlob || p.audioUrl)
+    );
+    if (!stale) return;
+    setEnhancedParagraphs((prev) =>
+      prev.map((p, i) => {
+        if (i >= keepFrom || (!p.audioBlob && !p.audioUrl)) return p;
+        if (p.audioUrl && audioRef.current?.src !== p.audioUrl) {
+          URL.revokeObjectURL(p.audioUrl);
+        }
+        return { ...p, audioBlob: null, audioUrl: undefined, audioData: null };
+      })
+    );
+  }, [currentParagraphIndex]);
+
   if (!isVisible) return null;
 
   const currentParagraph = enhancedParagraphs[currentParagraphIndex];
   const isCurrentLoading = currentParagraph?.isLoading || false;
   const currentError = currentParagraph?.errors || null;
 
+  const total = chapterName
+    ? enhancedParagraphs.length - 1
+    : enhancedParagraphs.length;
+  const position = chapterName
+    ? currentParagraphIndex
+    : currentParagraphIndex + 1;
+  const paragraphPct = duration > 0 ? (currentTime / duration) * 100 : 0;
+  const chapterPct =
+    total > 0 ? Math.min(100, (Math.max(0, position) / total) * 100) : 0;
+  const voiceLabel = (v: string) =>
+    [...NARRATOR_VOICES, ...DIALOGUE_VOICES].find((o) => o.value === v)
+      ?.label ?? v;
+  const iconBtn =
+    "flex h-10 w-10 items-center justify-center rounded-full text-lamp-text/80 transition-colors hover:bg-white/[0.06] hover:text-lamp-text disabled:cursor-not-allowed disabled:opacity-30";
+
   return (
-    <div className="fixed inset-0 pointer-events-none z-50">
-      <Draggable
-        handle=".drag-handle"
-        cancel="button, select, input, .progress-bar"
-        defaultPosition={{
-          x: Math.max(
-            20,
-            (typeof window !== "undefined" ? window.innerWidth : 1200) - 450
-          ),
-          y: Math.max(
-            20,
-            (typeof window !== "undefined" ? window.innerHeight : 800) - 250
-          ),
-        }}
-        nodeRef={nodeRef}
-      >
+    <div
+      className="fixed inset-x-0 bottom-0 z-50 px-3 pb-3 sm:px-6 sm:pb-5"
+      role="region"
+      aria-label="Audio player"
+    >
+      <div className="relative mx-auto max-w-3xl overflow-hidden rounded-2xl border border-lamp-outline bg-lamp-surface/95 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.8)] backdrop-blur-xl">
+        {/* Seekable progress line: the paragraph, over a faint chapter line */}
         <div
-          ref={nodeRef}
-          className="absolute bg-slate-800/95 border border-slate-600/50 rounded-xl shadow-xl z-50 pointer-events-auto transition-all duration-200 backdrop-blur-sm w-[calc(100vw-2rem)] sm:w-96"
+          className="progress-bar group relative h-1.5 cursor-pointer bg-lamp-outline/60"
+          onClick={handleSeek}
+          role="slider"
+          aria-label="Position in paragraph"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(duration) || 0}
+          aria-valuenow={Math.round(currentTime)}
+          tabIndex={-1}
         >
-          {/* Compact Header with Controls */}
           <div
-            className="drag-handle cursor-move p-3 rounded-t-xl bg-slate-700/40 border-b border-slate-600/40"
-          >
+            className="absolute inset-y-0 left-0 bg-lamp-primary/25"
+            style={{ width: `${chapterPct}%` }}
+          />
+          <div
+            className="absolute inset-y-0 left-0 bg-lamp-primary shadow-[0_0_12px_rgba(232,182,107,0.7)] transition-[width] duration-300 ease-linear"
+            style={{ width: `${paragraphPct}%` }}
+          />
+        </div>
+
+        <div className="flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5">
+          {/* Now playing */}
+          <div className="hidden min-w-0 flex-1 sm:block">
             <div className="flex items-center gap-2">
-              {/* Play/Pause Button */}
-              <button
-                onClick={isPlaying ? handlePause : handlePlay}
-                disabled={isCurrentLoading}
-                data-testid="play-button"
-                className="w-8 h-8 bg-gradient-to-br from-primary-500 to-accent-600 text-white disabled:opacity-50 rounded-lg flex items-center justify-center shadow-md hover:opacity-90 transition-opacity"
+              <span
+                aria-hidden
+                className={`eq flex h-3 items-end gap-[2px] ${isPlaying ? "eq-on" : ""}`}
               >
-                {isCurrentLoading ? (
-                  <div className="animate-spin rounded-full h-4 w-4 border border-white border-t-transparent"></div>
-                ) : isPlaying ? (
-                  <Pause className="w-4 h-4" />
-                ) : (
-                  <PlayArrow className="w-4 h-4" />
-                )}
-              </button>
-
-              {/* Replay Button */}
-              <button
-                onClick={handleReplay}
-                disabled={isCurrentLoading || !currentParagraph?.audioBlob}
-                className="w-7 h-7 bg-orange-500/80 hover:bg-orange-600/80 rounded-lg text-orange-100 disabled:opacity-40 disabled:cursor-not-allowed hover:text-white transition-all flex items-center justify-center border border-orange-400/50 hover:border-orange-300/70"
-                title="Replay current paragraph"
-              >
-                <Replay className="w-4 h-4" />
-              </button>
-
-              {/* Previous/Next */}
-              <button
-                onClick={handlePrevious}
-                disabled={currentParagraphIndex === 0}
-                className="w-7 h-7 bg-slate-700/80 hover:bg-slate-600/80 rounded-lg text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:text-white transition-all flex items-center justify-center border border-slate-600/50 hover:border-slate-500/70"
-              >
-                <SkipPrevious className="w-4 h-4" />
-              </button>
-
-              <button
-                onClick={handleNext}
-                disabled={
-                  currentParagraphIndex === enhancedParagraphs.length - 1
-                }
-                className="w-7 h-7 bg-slate-700/80 hover:bg-slate-600/80 rounded-lg text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:text-white transition-all flex items-center justify-center border border-slate-600/50 hover:border-slate-500/70"
-              >
-                <SkipNext className="w-4 h-4" />
-              </button>
-
-              {/* Speed Control */}
-              <button
-                onClick={handleSpeedClick}
-                className="px-2 py-1 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white rounded-lg text-xs font-bold min-w-[2.5rem] transition-all shadow-lg hover:shadow-emerald-500/30 border border-emerald-400/30"
-              >
-                {playbackSpeed}×
-              </button>
-
-              {/* Progress Info */}
-              <div className="flex-1 text-center bg-slate-800/40 rounded-lg py-1 px-2 border border-slate-600/30">
-                <div className="text-xs text-slate-200 font-semibold">
-                  {chapterName && currentParagraphIndex === 0
-                    ? "0"
-                    : `${chapterName ? currentParagraphIndex : currentParagraphIndex + 1}`}/{chapterName ? enhancedParagraphs.length - 1 : enhancedParagraphs.length}
-                </div>
-                {duration > 0 && (
-                  <div className="text-xs text-slate-400">
-                    {formatTime(currentTime)}/{formatTime(duration)}
-                  </div>
-                )}
-
-              </div>
-
-              {/* Expand/Settings Toggle */}
-              <button
-                onClick={() => setIsExpanded(!isExpanded)}
-                className="w-7 h-7 bg-slate-700/80 hover:bg-slate-600/80 rounded-lg text-slate-300 hover:text-white transition-all flex items-center justify-center border border-slate-600/50 hover:border-slate-500/70"
-              >
-                <svg
-                  className={`w-4 h-4 transition-transform ${isExpanded ? "rotate-180" : ""}`}
-                  fill="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path d="M7 10l5 5 5-5z" />
-                </svg>
-              </button>
-
-              {/* Close Button */}
-              <button
-                onClick={onClose}
-                className="w-7 h-7 bg-red-600/20 hover:bg-red-500/30 rounded-lg text-red-400 hover:text-red-300 transition-all flex items-center justify-center border border-red-500/30 hover:border-red-400/50"
-              >
-                <Close className="w-4 h-4" />
-              </button>
+                <i /> <i /> <i /> <i />
+              </span>
+              <p className="truncate font-serif text-[15px] font-semibold text-lamp-text">
+                {chapterName ??
+                  (currentChapterNumber
+                    ? `Chapter ${currentChapterNumber}`
+                    : "Now playing")}
+              </p>
             </div>
-
-            {/* Compact Progress Bar */}
-            {duration > 0 && (
-              <div
-                className="mt-2 h-2 bg-slate-800/60 rounded-full cursor-pointer relative overflow-hidden border border-slate-600/40 progress-bar"
-                onClick={handleSeek}
-              >
-                <div
-                  className="absolute top-0 left-0 h-full bg-gradient-to-r from-primary-500 via-purple-500 to-accent-500 rounded-full transition-all shadow-lg"
-                  style={{
-                    width: `${duration > 0 ? (currentTime / duration) * 100 : 0}%`,
-                  }}
-                ></div>
-              </div>
-            )}
-
-            {/* Error Display */}
-            {currentError && (
-              <div className="mt-2 p-2 bg-red-500/30 border border-red-400/50 rounded-lg text-red-200 text-xs flex items-center gap-2 shadow-lg">
-                <div className="w-1.5 h-1.5 rounded-full bg-red-300 animate-pulse"></div>
-                <span className="flex-1 truncate">{currentError}</span>
-              </div>
-            )}
+            <p className="mt-0.5 truncate text-xs text-lamp-muted">
+              {novelName ? `${parseNovelName(novelName)} · ` : ""}
+              {position <= 0 ? "Title" : `¶ ${position} of ${total}`}
+              {duration > 0 &&
+                ` · ${formatTime(currentTime)} / ${formatTime(duration)}`}
+            </p>
           </div>
 
-          {/* Expandable Content */}
-          {isExpanded && (
-            <div className="p-3 border-t border-primary-500/30 bg-gradient-to-b from-slate-800/80 to-slate-900/80 rounded-b-xl">
-              {/* Current Paragraph Preview */}
-              <div className="mb-3 p-3 bg-slate-700/50 border border-slate-600/50 rounded-lg text-xs text-slate-200 max-h-16 overflow-y-auto leading-relaxed shadow-inner">
-                <div className="whitespace-pre-wrap">
-                  {currentParagraph?.text || "No content available"}
-                </div>
-              </div>
+          {/* Transport */}
+          <div className="flex flex-1 items-center justify-center gap-1 sm:flex-none">
+            <button
+              onClick={handlePrevious}
+              disabled={currentParagraphIndex === 0}
+              className={iconBtn}
+              aria-label="Previous paragraph"
+              title="Previous paragraph (←)"
+            >
+              <SkipPrevious className="h-5 w-5" />
+            </button>
+            <button
+              onClick={handleReplay}
+              disabled={isCurrentLoading || !currentParagraph?.audioBlob}
+              className={iconBtn}
+              aria-label="Replay paragraph"
+              title="Replay paragraph"
+            >
+              <Replay className="h-5 w-5" />
+            </button>
+            <button
+              onClick={isPlaying ? handlePause : handlePlay}
+              disabled={isCurrentLoading}
+              data-testid="play-button"
+              aria-label={isPlaying ? "Pause" : "Play"}
+              title="Play / pause (space)"
+              className="mx-1 flex h-14 w-14 items-center justify-center rounded-full bg-lamp-primary text-lamp-onPrimary shadow-[0_8px_30px_-6px_rgba(232,182,107,0.6)] transition-transform hover:scale-105 active:scale-95 disabled:opacity-70"
+            >
+              {isCurrentLoading ? (
+                <span className="h-5 w-5 animate-spin rounded-full border-2 border-lamp-onPrimary border-t-transparent" />
+              ) : isPlaying ? (
+                <Pause className="h-7 w-7" />
+              ) : (
+                <PlayArrow className="h-7 w-7" />
+              )}
+            </button>
+            <button
+              onClick={handleNext}
+              disabled={currentParagraphIndex === enhancedParagraphs.length - 1}
+              className={iconBtn}
+              aria-label="Next paragraph"
+              title="Next paragraph (→)"
+            >
+              <SkipNext className="h-5 w-5" />
+            </button>
+            <button
+              onClick={handleSpeedClick}
+              className="ml-1 h-8 min-w-[3.25rem] rounded-full border border-lamp-outline px-2 text-xs font-semibold tabular-nums text-lamp-text transition-colors hover:border-lamp-primary/60 hover:text-lamp-primary"
+              aria-label={`Speed ${playbackSpeed}×, change`}
+            >
+              {playbackSpeed}×
+            </button>
+          </div>
 
-              {/* Voice Controls - Single Row */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs text-primary-300 mb-1 font-semibold">
-                    Narrator
-                  </label>
-                  <select
-                    value={selectedVoice}
-                    onChange={(e) => handleVoiceChange(e.target.value)}
-                    className="w-full px-2 py-1 bg-slate-700/80 border border-slate-600/60 rounded-lg text-white text-xs hover:border-primary-500/50 focus:border-primary-500 focus:ring-1 focus:ring-primary-500/30 transition-all"
-                  >
-                    <optgroup label="Male Voices">
-                      {NARRATOR_VOICES.map((voice: VoiceOption) => (
-                        <option
-                          key={voice.value}
-                          value={voice.value}
-                          className="bg-slate-800"
-                        >
-                          {voice.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="Female Voices">
-                      {DIALOGUE_VOICES.map((voice: VoiceOption) => (
-                        <option
-                          key={voice.value}
-                          value={voice.value}
-                          className="bg-slate-800"
-                        >
-                          {voice.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                  </select>
-                </div>
+          {/* Settings + close */}
+          <div className="flex items-center gap-1 sm:flex-1 sm:justify-end">
+            <button
+              onClick={() => setIsExpanded(!isExpanded)}
+              className={`${iconBtn} ${isExpanded ? "bg-white/[0.06] text-lamp-primary" : ""}`}
+              aria-expanded={isExpanded}
+              aria-label="Voices"
+              title="Voices"
+            >
+              <svg
+                className="h-5 w-5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                aria-hidden
+              >
+                <path strokeLinecap="round" d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+                <circle cx="16" cy="7" r="2" />
+                <circle cx="10" cy="17" r="2" />
+              </svg>
+            </button>
+            <button
+              onClick={onClose}
+              className={iconBtn}
+              aria-label="Close player"
+              title="Close"
+            >
+              <Close className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
 
-                <div>
-                  <label className="block text-xs text-accent-300 mb-1 font-semibold">
-                    Dialogue
-                  </label>
-                  <select
-                    value={dialogueVoice}
-                    onChange={(e) => handleDialogueVoiceChange(e.target.value)}
-                    className="w-full px-2 py-1 bg-slate-700/80 border border-slate-600/60 rounded-lg text-white text-xs hover:border-accent-500/50 focus:border-accent-500 focus:ring-1 focus:ring-accent-500/30 transition-all"
-                  >
-                    <optgroup label="Female Voices">
-                      {DIALOGUE_VOICES.map((voice: VoiceOption) => (
-                        <option
-                          key={voice.value}
-                          value={voice.value}
-                          className="bg-slate-800"
-                        >
-                          {voice.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="Male Voices">
-                      {NARRATOR_VOICES.map((voice: VoiceOption) => (
-                        <option
-                          key={voice.value}
-                          value={voice.value}
-                          className="bg-slate-800"
-                        >
-                          {voice.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                  </select>
-                </div>
-              </div>
-            </div>
-          )}
+        {currentError && (
+          <p className="mx-4 mb-3 rounded-lg border border-lamp-error/40 bg-lamp-error/10 px-3 py-2 text-xs text-lamp-error">
+            {currentError}
+          </p>
+        )}
 
-          {/* Hidden audio element with modern event handling */}
-          <audio
-            ref={audioRef}
-            preload="none"
-            className="hidden"
-            onEnded={() => {
-              // setIsPlaying(false);
-              setCurrentTime(0);
+        {/* Voices */}
+        {isExpanded && (
+          <div className="grid grid-cols-1 gap-3 border-t border-lamp-outline px-5 py-4 sm:grid-cols-2">
+            {[
+              {
+                label: "Narrator",
+                value: selectedVoice,
+                onChange: handleVoiceChange,
+                first: NARRATOR_VOICES,
+                firstLabel: "Male voices",
+                second: DIALOGUE_VOICES,
+                secondLabel: "Female voices",
+              },
+              {
+                label: "Dialogue",
+                value: dialogueVoice,
+                onChange: handleDialogueVoiceChange,
+                first: DIALOGUE_VOICES,
+                firstLabel: "Female voices",
+                second: NARRATOR_VOICES,
+                secondLabel: "Male voices",
+              },
+            ].map((v) => (
+              <label key={v.label} className="block">
+                <span className="mb-1.5 block text-[11px] font-semibold tracking-[0.14em] text-lamp-muted">
+                  {v.label.toUpperCase()}
+                </span>
+                <select
+                  value={v.value}
+                  onChange={(e) => v.onChange(e.target.value)}
+                  className="w-full rounded-lg border border-lamp-outline bg-lamp-card px-3 py-2 text-sm text-lamp-text outline-none transition-colors hover:border-lamp-primary/50 focus:border-lamp-primary"
+                  aria-label={`${v.label} voice, currently ${voiceLabel(v.value)}`}
+                >
+                  <optgroup label={v.firstLabel}>
+                    {v.first.map((o: VoiceOption) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label={v.secondLabel}>
+                    {v.second.map((o: VoiceOption) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              </label>
+            ))}
+            <p className="text-xs text-lamp-muted sm:col-span-2">
+              Changing a voice regenerates the audio from this paragraph on.
+            </p>
+          </div>
+        )}
 
-              // Auto-advance to next paragraph when current one finishes
-              if (currentParagraphIndex < enhancedParagraphs.length - 1) {
-                // Let handleNext() handle the transition efficiently
-                handleNext();
-              } else {
-                // We're at the last paragraph of the current chapter
-                // Clear the audio source but don't revoke the URL (it's managed by our cleanup system)
-                if (audioRef.current) {
-                  audioRef.current.src = "";
-                }
+        {/* Hidden audio element with modern event handling */}
+        <audio
+          ref={audioRef}
+          preload="none"
+          className="hidden"
+          onEnded={() => {
+            // setIsPlaying(false);
+            setCurrentTime(0);
 
-                // Check if we're on the last chapter using explicit chapter numbers if available
-                const isOnLastChapter = lastChapterNumber && currentChapterNumber
+            // Auto-advance to next paragraph when current one finishes
+            if (currentParagraphIndex < enhancedParagraphs.length - 1) {
+              // Let handleNext() handle the transition efficiently
+              handleNext();
+            } else {
+              // We're at the last paragraph of the current chapter
+              // Clear the audio source but don't revoke the URL (it's managed by our cleanup system)
+              if (audioRef.current) {
+                audioRef.current.src = "";
+              }
+
+              // Check if we're on the last chapter using explicit chapter numbers if available
+              const isOnLastChapter =
+                lastChapterNumber && currentChapterNumber
                   ? currentChapterNumber >= lastChapterNumber
                   : !hasNextChapter;
 
-                // If there's a next chapter and callback is provided, trigger chapter change
-                if (!isOnLastChapter && onChapterComplete) {
-                  onChapterComplete();
-                  setIsPlaying(true);
-                } else {
-                  // No more chapters, just stop playback
-                  setIsPlaying(false);
-                  console.log("Audiobook finished - no more chapters");
-                }
+              // If there's a next chapter and callback is provided, trigger chapter change
+              if (!isOnLastChapter && onChapterComplete) {
+                onChapterComplete();
+                setIsPlaying(true);
+              } else {
+                // No more chapters, just stop playback
+                setIsPlaying(false);
+                console.log("Audiobook finished - no more chapters");
               }
-            }}
-          />
-        </div>
-      </Draggable>
+            }
+          }}
+        />
+      </div>
     </div>
   );
 };

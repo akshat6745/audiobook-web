@@ -5,7 +5,20 @@ import { getCurrentUsername } from "../utils/config";
 import { Novel, ReadingProgress } from "../types";
 import LoadingSpinner from "../components/LoadingSpinner";
 import EpubUpload from "../components/EpubUpload";
-import NovelCard from "../components/NovelCard";
+import BookCover from "../effects/BookCover";
+import CylinderCarousel from "../effects/CylinderCarousel";
+import FlipCard from "../effects/FlipCard";
+import LiquidReveal from "../effects/LiquidReveal";
+import { parseServerTime } from "../services/progressSync";
+
+/** EPUB descriptions often carry markup. */
+const plain = (raw?: string | null) =>
+  (raw ?? "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
 
 const NovelsPage: React.FC = () => {
   const [novels, setNovels] = useState<Novel[]>([]);
@@ -13,6 +26,8 @@ const NovelsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showUpload, setShowUpload] = useState(false);
+  const [frontIndex, setFrontIndex] = useState(0);
+  const username = getCurrentUsername();
   const navigate = useNavigate();
 
   const loadNovels = async () => {
@@ -113,7 +128,7 @@ const NovelsPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-dark-950 via-dark-900 to-dark-800">
+      <div className="min-h-screen flex items-center justify-center bg-lamp-bg">
         <LoadingSpinner
           size="xl"
           message="Loading your library..."
@@ -125,7 +140,7 @@ const NovelsPage: React.FC = () => {
 
   if (error) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-dark-950 via-dark-900 to-dark-800">
+      <div className="min-h-screen flex items-center justify-center bg-lamp-bg">
         <div className="text-center glass-dark p-8 rounded-2xl border border-red-500/20 max-w-md">
           <div className="w-16 h-16 mx-auto mb-4 bg-gradient-to-br from-red-400 to-red-600 rounded-full flex items-center justify-center">
             <svg
@@ -172,156 +187,224 @@ const NovelsPage: React.FC = () => {
     );
   }
 
-  return (
-    <div className="min-h-screen pt-24 px-4">
-      {/* Hero Section */}
-      <div className="max-w-7xl mx-auto mb-12">
-        <div className="text-center mb-12 animate-fade-in-down">
-          <div className="inline-flex items-center space-x-3 mb-6">
-            <div className="w-16 h-16 bg-gradient-to-br from-primary-400 to-accent-500 rounded-2xl flex items-center justify-center shadow-glow animate-float">
-              <svg
-                className="w-8 h-8 text-white"
-                fill="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z" />
-              </svg>
-            </div>
-            <div>
-              <h1 className="text-5xl font-bold text-gradient mb-2">
-                Your Library
-              </h1>
-              <p className="text-xl text-slate-400">
-                {novels.length} novel{novels.length !== 1 ? "s" : ""} ready to
-                explore
-              </p>
-            </div>
-          </div>
-        </div>
+  const byId = new Map(novels.map((n) => [getNovelIdentifier(n), n]));
+  const inProgress = progress
+    .filter((p) => byId.has(p.novelName))
+    .sort(
+      (a, b) =>
+        (parseServerTime(b.lastReadDate) ?? 0) -
+        (parseServerTime(a.lastReadDate) ?? 0)
+    );
+  const frontEntry = inProgress[frontIndex] ?? inProgress[0];
+  const frontNovel = frontEntry ? byId.get(frontEntry.novelName) : undefined;
 
-        {/* Actions Bar */}
-        <div
-          className="flex justify-center mb-12 animate-fade-in-up"
-          style={{ animationDelay: "0.2s" }}
-        >
+  const openChapter = (id: string, chapter: number) =>
+    navigate(`/novels/${encodeURIComponent(id)}/chapters/${chapter}`);
+  const openBook = (id: string) =>
+    navigate(`/novels/${encodeURIComponent(id)}/chapters`);
+
+  const hour = new Date().getHours();
+  const greeting =
+    hour < 5 ? "Late night" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+
+  return (
+    <div className="min-h-screen bg-lamp-bg px-5 pb-24 pt-28 text-lamp-text sm:px-8">
+      <div className="mx-auto max-w-6xl">
+        {/* Header */}
+        <header className="mb-14 flex flex-wrap items-end justify-between gap-6">
+          <div>
+            <p className="mb-3 text-[11px] font-semibold tracking-[0.18em] text-lamp-muted">
+              {greeting.toUpperCase()}
+              {username ? `, ${username.toUpperCase()}` : ""}
+            </p>
+            <LiquidReveal
+              as="h1"
+              className="font-serif text-6xl font-semibold leading-none tracking-tight sm:text-8xl"
+            >
+              Library
+            </LiquidReveal>
+            <p className="mt-4 text-lamp-muted">
+              {novels.length} book{novels.length !== 1 ? "s" : ""}
+              {inProgress.length > 0 && ` · ${inProgress.length} in progress`}
+            </p>
+          </div>
           <button
             onClick={() => setShowUpload(true)}
-            className="btn-modern bg-gradient-to-r from-accent-500 to-accent-600 hover:from-accent-600 hover:to-accent-700 text-white px-8 py-4 rounded-2xl font-bold text-lg shadow-glow hover:shadow-glow-lg transition-all duration-300 focus-ring"
+            className="rounded-full border border-lamp-outline px-5 py-2.5 text-sm font-medium text-lamp-text transition-colors hover:border-lamp-primary/60 hover:text-lamp-primary"
           >
-            <span className="flex items-center space-x-3">
-              <div className="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center">
-                <svg
-                  className="w-5 h-5"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
-                  />
-                </svg>
-              </div>
-              <span>Upload New EPUB</span>
-            </span>
+            + Add an EPUB
           </button>
-        </div>
-      </div>
+        </header>
 
-      {/* Upload Modal */}
-      {showUpload && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => setShowUpload(false)}
-          />
-          <div className="relative max-w-2xl w-full">
-            <EpubUpload
-              onClose={() => setShowUpload(false)}
-              onSuccess={handleUploadSuccess}
+        {/* Continue listening */}
+        {inProgress.length > 0 && (
+          <section className="mb-20" aria-labelledby="continue-heading">
+            <h2
+              id="continue-heading"
+              className="mb-6 text-[11px] font-semibold tracking-[0.18em] text-lamp-muted"
+            >
+              CONTINUE LISTENING
+            </h2>
+            <CylinderCarousel
+              items={inProgress.map((p) => {
+                const novel = byId.get(p.novelName)!;
+                return {
+                  key: p.novelName,
+                  render: (isFront) => (
+                    <BookCover
+                      id={p.novelName}
+                      title={novel.title}
+                      eager
+                      sizes="168px"
+                      className={isFront ? "shadow-[0_24px_60px_-12px_rgba(232,182,107,0.35)]" : ""}
+                    />
+                  ),
+                };
+              })}
+              onFrontChange={setFrontIndex}
+              onOpenFront={() =>
+                frontEntry && openChapter(frontEntry.novelName, frontEntry.lastChapterRead)
+              }
             />
-          </div>
-        </div>
-      )}
-
-      {/* Novels Grid */}
-      <div className="max-w-7xl mx-auto">
-        {novels.length === 0 ? (
-          <div className="text-center py-20 animate-fade-in-up">
-            <div className="max-w-md mx-auto glass-dark p-12 rounded-3xl border border-slate-700/50">
-              <div className="w-24 h-24 mx-auto mb-6 bg-gradient-to-br from-slate-600 to-slate-700 rounded-2xl flex items-center justify-center">
-                <svg
-                  className="w-12 h-12 text-slate-400"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
+            {frontNovel && frontEntry && (
+              <div className="mx-auto mt-6 max-w-md text-center" aria-live="polite">
+                <h3 className="font-serif text-2xl font-semibold">{frontNovel.title}</h3>
+                {frontNovel.author && (
+                  <p className="mt-1 text-sm text-lamp-muted">{frontNovel.author}</p>
+                )}
+                <p className="mt-3 text-sm text-lamp-muted">
+                  Chapter {frontEntry.lastChapterRead}
+                  {frontNovel.chapterCount ? ` of ${frontNovel.chapterCount}` : ""}
+                </p>
+                {frontNovel.chapterCount ? (
+                  <div className="mx-auto mt-2 h-1 w-48 overflow-hidden rounded-full bg-lamp-outline">
+                    <div
+                      className="h-full rounded-full bg-lamp-primary"
+                      style={{
+                        width: `${Math.min(100, (frontEntry.lastChapterRead / frontNovel.chapterCount) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                ) : null}
+                <button
+                  onClick={() => openChapter(frontEntry.novelName, frontEntry.lastChapterRead)}
+                  className="mt-5 inline-flex items-center gap-2 rounded-full bg-lamp-primary px-6 py-3 font-semibold text-lamp-onPrimary transition-transform hover:scale-[1.03] active:scale-[0.98]"
                 >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.746 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"
-                  />
-                </svg>
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+                    <path d="M8 5v14l11-7z" />
+                  </svg>
+                  Resume listening
+                </button>
               </div>
-              <h3 className="text-2xl font-bold text-white mb-4">
-                Your library awaits
-              </h3>
-              <p className="text-slate-400 mb-8 leading-relaxed">
-                Upload your first EPUB file to begin your audiobook journey.
-                Transform any book into an immersive listening experience.
+            )}
+          </section>
+        )}
+
+        {/* Upload Modal */}
+        {showUpload && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div
+              className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+              onClick={() => setShowUpload(false)}
+            />
+            <div className="relative w-full max-w-2xl">
+              <EpubUpload
+                onClose={() => setShowUpload(false)}
+                onSuccess={handleUploadSuccess}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* All books */}
+        <section aria-labelledby="all-heading">
+          <h2
+            id="all-heading"
+            className="mb-6 text-[11px] font-semibold tracking-[0.18em] text-lamp-muted"
+          >
+            ALL BOOKS
+          </h2>
+          {novels.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-lamp-outline px-6 py-20 text-center">
+              <p className="font-serif text-2xl">Your shelf is empty</p>
+              <p className="mx-auto mt-2 max-w-sm text-lamp-muted">
+                Add an EPUB and it becomes an audiobook you can read along with.
               </p>
               <button
                 onClick={() => setShowUpload(true)}
-                className="btn-modern bg-gradient-to-r from-primary-500 to-accent-600 hover:from-primary-600 hover:to-accent-700 text-white px-8 py-4 rounded-xl font-semibold shadow-glow hover:shadow-glow-lg transition-all duration-300 focus-ring"
+                className="mt-6 rounded-full bg-lamp-primary px-6 py-3 font-semibold text-lamp-onPrimary"
               >
-                <span className="flex items-center space-x-2">
-                  <svg
-                    className="w-5 h-5"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M12 4v16m8-8H4"
-                    />
-                  </svg>
-                  <span>Add Your First Book</span>
-                </span>
+                Add your first book
               </button>
             </div>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
-            {novels.map((novel, index) => (
-              <div
-                key={novel.title}
-                className="animate-fade-in-up"
-                style={{ animationDelay: `${index * 0.1}s` }}
-              >
-                <NovelCard
-                  novel={novel}
-                  lastReadChapter={getLastReadChapter(getNovelIdentifier(novel))}
-                  onRead={(novelIdentifier) =>
-                    navigate(
-                      `/novels/${encodeURIComponent(novelIdentifier)}/chapters`
-                    )
-                  }
-                  onResume={(novelIdentifier, chapter) =>
-                    navigate(
-                      `/novels/${encodeURIComponent(novelIdentifier)}/chapters/${chapter}`
-                    )
-                  }
-                />
-              </div>
-            ))}
-          </div>
-        )}
+          ) : (
+            <div className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 lg:grid-cols-5">
+              {novels.map((novel) => {
+                const id = getNovelIdentifier(novel);
+                const last = getLastReadChapter(id);
+                const pct =
+                  last && novel.chapterCount
+                    ? Math.min(100, Math.round((last / novel.chapterCount) * 100))
+                    : null;
+                const actions = (
+                  <div className="flex flex-col gap-2">
+                    {last ? (
+                      <button
+                        onClick={() => openChapter(id, last)}
+                        className="rounded-full bg-lamp-primary px-3 py-2 text-sm font-semibold text-lamp-onPrimary"
+                      >
+                        Resume · Ch {last}
+                      </button>
+                    ) : null}
+                    <button
+                      onClick={() => openBook(id)}
+                      className="rounded-full border border-lamp-outline px-3 py-2 text-sm text-lamp-text hover:border-lamp-primary/60"
+                    >
+                      {last ? "Chapters" : "Start listening"}
+                    </button>
+                  </div>
+                );
+                return (
+                  <article key={id}>
+                    <FlipCard
+                      label={novel.title}
+                      front={<BookCover id={id} title={novel.title} />}
+                      back={
+                        <div className="flex h-full flex-col p-4">
+                          <p className="font-serif text-base font-semibold leading-snug line-clamp-2">
+                            {novel.title}
+                          </p>
+                          {novel.author && (
+                            <p className="mt-1 text-xs text-lamp-muted line-clamp-1">{novel.author}</p>
+                          )}
+                          <p className="mt-3 flex-1 overflow-hidden text-xs leading-relaxed text-lamp-text/75 line-clamp-6">
+                            {plain(novel.description) || `${novel.chapterCount ?? "?"} chapters.`}
+                          </p>
+                          {pct != null && (
+                            <div className="mb-3 mt-2">
+                              <div className="h-1 overflow-hidden rounded-full bg-lamp-outline">
+                                <div className="h-full bg-lamp-primary" style={{ width: `${pct}%` }} />
+                              </div>
+                              <p className="mt-1 text-[11px] text-lamp-muted">{pct}% · chapter {last}</p>
+                            </div>
+                          )}
+                          {actions}
+                        </div>
+                      }
+                      fallback={actions}
+                    />
+                    <h3 className="mt-3 font-serif text-[15px] font-semibold leading-snug line-clamp-2">
+                      {novel.title}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-lamp-muted line-clamp-1">
+                      {novel.author ?? `${novel.chapterCount ?? "?"} chapters`}
+                    </p>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
       </div>
     </div>
   );

@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import { Paragraph } from "../types";
 import { parseChapterTitle, parseNovelName } from "../utils/config";
 import LoadingSpinner from "./LoadingSpinner";
+import { useFx } from "../effects/fx";
 
 interface ChapterContentProps {
   paragraphs: Paragraph[];
@@ -14,6 +15,8 @@ interface ChapterContentProps {
   isLastChapter?: boolean;
   lastChapterNumber?: number | null;
   novelName?: string;
+  /** 0–1 through the narration of the active paragraph (drives the ink). */
+  activeProgress?: number;
 }
 
 const ChapterContent: React.FC<ChapterContentProps> = ({
@@ -23,11 +26,12 @@ const ChapterContent: React.FC<ChapterContentProps> = ({
   isLoading = false,
   chapterTitle,
   chapterNumber,
-  timestamp = "3 years ago",
   isLastChapter = false,
   lastChapterNumber = null,
   novelName,
+  activeProgress,
 }) => {
+  const inkOn = useFx("inkReveal");
   const parsedChapterTitle = useMemo(
     () => parseChapterTitle(chapterTitle ?? ""),
     [chapterTitle]
@@ -74,181 +78,94 @@ const ChapterContent: React.FC<ChapterContentProps> = ({
     );
   }
 
-  return (
-    <div className="max-w-4xl mx-auto px-4 py-8">
-      {/* Chapter Header */}
-      {chapterNumber && (
-        <div className="text-center mb-6 animate-fade-in-down">
-          <div className="inline-flex items-center px-4 py-2 glass-dark rounded-full border border-primary-500/30 mb-4">
-            <svg
-              className="w-4 h-4 text-primary-400 mr-2"
-              fill="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-            </svg>
-            <span className="text-sm text-primary-300 font-medium tracking-wide uppercase">
-              Chapter {chapterNumber}
-            </span>
-          </div>
-        </div>
-      )}
-
-      {/* Chapter Title */}
-      {chapterTitle && (
-        <div
-          className="text-center mb-12"
-        >
-          <div
-            data-paragraph-index={-1}
-            className={`
-              paragraph-item glass-dark p-6 rounded-xl cursor-pointer transition-all duration-300 border relative overflow-hidden inline-block
-              ${activeParagraphIndex === -1
-                ? "border-primary-500/50 bg-primary-500/10 shadow-glow scale-[1.01]"
-                : "border-slate-700/50 hover:border-primary-500/30 hover:bg-primary-500/5"
-              }
-            `}
-            onClick={() => onParagraphClick(-1)}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onParagraphClick(-1);
-              }
-            }}
-            aria-label="Chapter title"
-          >
-            {/* Gradient accent line for active chapter title */}
-            {activeParagraphIndex === -1 && (
-              <div className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-primary-400 to-accent-500 rounded-r-full" />
-            )}
-
-            <h1 className={`text-4xl font-bold mb-4 leading-tight transition-all duration-300 ${activeParagraphIndex === -1 ? "text-white" : "text-gradient hover:text-white"
-              }`}>
-              {parsedChapterTitle.title}
-            </h1>
-
-            {/* Chapter title metadata */}
-            <div className="flex justify-center items-center mt-3 pt-3 border-t border-slate-700/30">
-              <span className="text-xs text-slate-400 font-medium">
-                Chapter Title
-              </span>
-              {activeParagraphIndex === -1 && (
-                <div className="flex items-center space-x-2 text-xs text-primary-400 ml-4">
-                  <div className="w-2 h-2 bg-primary-400 rounded-full animate-pulse-glow" />
-                  <span className="font-medium">Now Reading</span>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      <div className="space-y-4">
-        {paragraphs.map((paragraph, index) => (
-          <div
-            key={index}
-            data-paragraph-index={index}
-            className={`
-              paragraph-item glass-dark p-4 rounded-xl cursor-pointer transition-all duration-200 border relative overflow-hidden
-              ${activeParagraphIndex === index
-                ? "border-primary-500/50 bg-primary-500/10 shadow-glow scale-[1.01]"
-                : "border-slate-700/50 hover:border-primary-500/30 hover:bg-primary-500/5"
-              }
-            `}
-            onClick={() => onParagraphClick(index)}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onParagraphClick(index);
-              }
-            }}
-            aria-label={`Paragraph ${index + 1}`}
-          >
-            {/* Gradient accent line for active paragraph */}
-            {activeParagraphIndex === index && (
-              <div className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-primary-400 to-accent-500 rounded-r-full" />
-            )}
-
-            <p
-              className={`
-                text-lg leading-relaxed transition-all duration-300
-                ${activeParagraphIndex === index
-                  ? "text-white font-medium"
-                  : "text-slate-200 hover:text-white"
-                }
-              `}
-              style={{ lineHeight: "1.8" }}
-            >
-              {paragraph.text}
-            </p>
-
-            {/* Paragraph metadata */}
-            <div className="flex justify-between items-center mt-3 pt-3 border-t border-slate-700/30">
-              <span className="text-xs text-slate-400 font-medium">
-                Paragraph {index + 1}
-              </span>
-              {activeParagraphIndex === index && (
-                <div className="flex items-center space-x-2 text-xs text-primary-400">
-                  <div className="w-2 h-2 bg-primary-400 rounded-full animate-pulse-glow" />
-                  <span className="font-medium">Now Reading</span>
-                </div>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Chapter Footer */}
-      <div
-        className="mt-8 text-center glass-dark p-4 rounded-xl border border-slate-700/50"
+  const titleText = parsedChapterTitle.title || chapterTitle || "";
+  const paragraphProps = (index: number, label: string) => ({
+    "data-paragraph-index": index,
+    onClick: () => onParagraphClick(index),
+    role: "button" as const,
+    tabIndex: 0,
+    "aria-label": label,
+    "aria-current": activeParagraphIndex === index ? ("true" as const) : undefined,
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        onParagraphClick(index);
+      }
+    },
+  });
+  const ink = (text: string, active: boolean) =>
+    active && inkOn && activeProgress !== undefined ? (
+      <span
+        className="ink"
+        style={{ ["--ink" as any]: `${Math.round((activeProgress ?? 0) * 1000) / 10}%` }}
       >
-        <div className="flex items-center justify-center space-x-4 text-sm text-slate-400">
-          <div className="flex items-center space-x-2">
-            <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            <span>{paragraphs.length} paragraphs</span>
-          </div>
+        {text}
+      </span>
+    ) : (
+      text
+    );
 
-          {activeParagraphIndex !== null && (
-            <>
-              <div className="w-px h-4 bg-slate-600" />
-              <div className="flex items-center space-x-2">
-                <svg
-                  className="w-4 h-4 text-primary-400"
-                  fill="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path d="M8 5v14l11-7z" />
-                </svg>
-                <span className="text-primary-300">
-                  {activeParagraphIndex === -1 ? "Chapter Title" : `Paragraph ${activeParagraphIndex + 1}`}
-                </span>
-              </div>
-            </>
-          )}
+  return (
+    <div className="mx-auto max-w-[680px] px-5 py-10 text-lamp-text">
+      {/* Chapter header: clip-path reveal on arrival */}
+      <header className="mb-14 text-center">
+        {chapterNumber && (
+          <p
+            key={`n-${chapterNumber}`}
+            className="clip-reveal mb-4 text-[11px] font-semibold tracking-[0.2em] text-lamp-primary"
+          >
+            CHAPTER {chapterNumber}
+            {lastChapterNumber ? ` OF ${lastChapterNumber}` : ""}
+          </p>
+        )}
+        {titleText && (
+          <h1
+            key={`t-${chapterNumber}-${titleText}`}
+            {...paragraphProps(-1, "Chapter title")}
+            className={`clip-reveal clip-reveal-delay cursor-pointer font-serif text-4xl font-semibold leading-tight sm:text-5xl ${
+              activeParagraphIndex === -1 ? "text-lamp-primary" : ""
+            }`}
+          >
+            {ink(titleText, activeParagraphIndex === -1)}
+          </h1>
+        )}
+        {novelName && (
+          <p className="mt-4 font-serif italic text-lamp-muted">{parseNovelName(novelName)}</p>
+        )}
+      </header>
 
-          {timestamp && (
-            <>
-              <div className="w-px h-4 bg-slate-600" />
-              <div className="flex items-center space-x-2">
-                <svg
-                  className="w-4 h-4"
-                  fill="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
-                </svg>
-                <span>{timestamp}</span>
-              </div>
-            </>
-          )}
-        </div>
+      {/* Continuous text, not cards: it should read like a book */}
+      <div className="font-serif text-[1.18rem] leading-[1.85]">
+        {paragraphs.map((paragraph, index) => {
+          const active = activeParagraphIndex === index;
+          return (
+            <p
+              key={index}
+              {...paragraphProps(index, `Paragraph ${index + 1}`)}
+              className={`paragraph-item relative -mx-4 mb-6 cursor-pointer rounded-lg px-4 py-1 outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-lamp-primary/50 ${
+                active
+                  ? "bg-lamp-primary/[0.06] text-lamp-text"
+                  : "text-lamp-text/80 hover:bg-white/[0.03] hover:text-lamp-text"
+              }`}
+            >
+              {active && (
+                <span
+                  aria-hidden
+                  className="absolute -left-1 top-2 bottom-2 w-[3px] rounded-full bg-lamp-primary"
+                />
+              )}
+              {ink(paragraph.text, active)}
+            </p>
+          );
+        })}
       </div>
+
+      <footer className="mt-12 border-t border-lamp-outline pt-6 text-center text-sm text-lamp-muted">
+        {paragraphs.length} paragraphs
+        {activeParagraphIndex !== null && activeParagraphIndex >= 0 && (
+          <> · reading paragraph {activeParagraphIndex + 1}</>
+        )}
+      </footer>
 
       {/* Congratulations Message for Last Chapter */}
       {isLastChapter && lastChapterNumber === chapterNumber && (

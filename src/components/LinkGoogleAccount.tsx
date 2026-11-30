@@ -1,5 +1,6 @@
-import React, { useState } from "react";
-import { linkGoogleAccount } from "../services/api";
+import React, { useEffect, useState } from "react";
+import { fetchMe, linkGoogleAccount } from "../services/api";
+import { getCurrentUsername } from "../utils/config";
 import { GOOGLE_CLIENT_ID } from "../services/googleIdentity";
 import GoogleButton from "./GoogleButton";
 
@@ -10,7 +11,30 @@ import GoogleButton from "./GoogleButton";
  * account) plus a Google ID token (proving they own the Google account);
  * the backend needs both. Linking never changes who is signed in.
  */
+// Per signed-in user, for this page load: whether Google is already linked.
+// Asked of the server (not stored), so it's right after linking on another
+// device too.
+const linkedByUser = new Map<string, boolean>();
+
 const LinkGoogleAccount: React.FC = () => {
+  const username = getCurrentUsername() ?? "";
+  const [linked, setLinked] = useState<boolean | null>(
+    linkedByUser.get(username) ?? null
+  );
+  useEffect(() => {
+    if (!username || linkedByUser.has(username)) return;
+    let cancelled = false;
+    fetchMe()
+      .then((me) => {
+        linkedByUser.set(username, !!me.googleLinked);
+        if (!cancelled) setLinked(!!me.googleLinked);
+      })
+      // Older backend without /user/me: keep offering the button.
+      .catch(() => !cancelled && setLinked(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [username]);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(
@@ -19,6 +43,16 @@ const LinkGoogleAccount: React.FC = () => {
 
   // No Google client configured for this build: offer nothing to click.
   if (!GOOGLE_CLIENT_ID) return null;
+  // Already linked (and not mid-way through the success dialog): no button.
+  if (linked && !open) {
+    return (
+      <p className="flex items-center gap-2 px-2 py-2 text-sm text-lamp-muted">
+        <span aria-hidden className="text-lamp-success">✓</span> Google linked
+      </p>
+    );
+  }
+  // Still asking the server: don't flash a button that may disappear.
+  if (linked === null) return null;
 
   const handleCredential = async (idToken: string) => {
     setBusy(true);
@@ -28,6 +62,8 @@ const LinkGoogleAccount: React.FC = () => {
       if (!response?.linked) {
         throw new Error("Couldn't link your Google account");
       }
+      linkedByUser.set(username, true);
+      setLinked(true);
       setResult({
         ok: true,
         message: response.email
@@ -56,7 +92,7 @@ const LinkGoogleAccount: React.FC = () => {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="btn-modern px-4 py-2 glass border border-slate-600 text-slate-200 hover:text-white rounded-lg font-medium transition-all duration-300 focus-ring"
+        className="w-full rounded-lg px-2 py-2 text-left text-sm text-lamp-text hover:bg-white/5"
       >
         Link Google
       </button>

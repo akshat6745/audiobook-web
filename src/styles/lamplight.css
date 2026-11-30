@@ -1,0 +1,70 @@
+/* Lamplight effects. Every animation here is off under reduced motion. */
+
+/* Ink reveal: the narrated paragraph lights up line by line in step with the
+   audio. An inline element's background runs across its line boxes as one
+   strip (box-decoration-break: slice), so a growing background-size fills
+   line 1, then line 2…; background-clip: text paints only the glyphs. */
+.ink {
+  background-image:
+    linear-gradient(#f6e7c8, #f6e7c8),
+    linear-gradient(rgba(242, 237, 228, 0.42), rgba(242, 237, 228, 0.42));
+  background-size: var(--ink, 0%) 100%, 100% 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  transition: background-size 0.3s linear;
+}
+
+/* Clip-path reveal: headings wipe in from the left. */
+@keyframes clip-reveal {
+  from {
+    clip-path: inset(0 100% 0 0);
+    transform: translateX(-6px);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    transform: none;
+  }
+}
+.clip-reveal {
+  animation: clip-reveal 0.9s cubic-bezier(0.77, 0, 0.18, 1) both;
+}
+.clip-reveal-delay {
+  animation-delay: 0.15s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clip-reveal {
+    animation: none;
+  }
+  .ink {
+    transition: none;
+  }
+}
+
+/* Player equalizer: four bars that only move while audio plays. Transform-
+   only animation, so it stays on the compositor (no layout/paint). */
+.eq i {
+  display: block;
+  width: 2px;
+  height: 100%;
+  border-radius: 1px;
+  background: #e8b66b;
+  transform: scaleY(0.3);
+  transform-origin: bottom;
+}
+.eq-on i {
+  animation: eq 0.9s ease-in-out infinite alternate;
+}
+.eq-on i:nth-child(2) { animation-delay: -0.3s; }
+.eq-on i:nth-child(3) { animation-delay: -0.6s; }
+.eq-on i:nth-child(4) { animation-delay: -0.15s; }
+@keyframes eq {
+  from { transform: scaleY(0.25); }
+  to { transform: scaleY(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eq-on i { animation: none; transform: scaleY(0.7); }
+}

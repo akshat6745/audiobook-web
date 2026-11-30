@@ -176,6 +176,12 @@ export const linkGoogleAccount = async (
   return response.data;
 };
 
+/** The signed-in account. `googleLinked` hides the "Link Google" action. */
+export const fetchMe = async (): Promise<{ username: string; googleLinked: boolean }> => {
+  const response = await api.get("/user/me");
+  return response.data;
+};
+
 export const registerUser = async (
   username: string,
   password: string
@@ -184,13 +190,21 @@ export const registerUser = async (
   return response.data;
 };
 
+/**
+ * Save the reading position. `paragraphIndex` is 0-based into the chapter's
+ * `content` (title not counted). Omit it when only the chapter is known: the
+ * server then keeps its stored paragraph for the same chapter.
+ * Resolves to the stored row (server clock in `lastReadDate`).
+ */
 export const saveUserProgress = async (
   novelName: string,
-  lastChapterRead: number
-): Promise<ApiResponse> => {
+  lastChapterRead: number,
+  paragraphIndex?: number
+): Promise<ReadingProgress> => {
   const response = await api.post("/user/progress", {
     novelName,
     lastChapterRead,
+    ...(paragraphIndex != null ? { paragraphIndex } : {}),
   });
   return response.data;
 };

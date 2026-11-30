@@ -141,3 +141,17 @@ test("leaving the tab sends pending writes with keepalive", async () => {
   expect(JSON.parse(init.body)).toEqual({ novelName: "wok", lastChapterRead: 3, paragraphIndex: 7 });
   expect(sync.hasPending("wok")).toBe(false);
 });
+
+test("a chapter-only write never claims another device's paragraph as ours", async () => {
+  const sync = load();
+  // The phone saved paragraph 20 just before this tab's chapter-only write.
+  mockSave.mockResolvedValueOnce({
+    novelName: "wok",
+    lastChapterRead: 3,
+    lastParagraphIndex: 20,
+    lastReadDate: "2026-11-30 07:00:00",
+  });
+  sync.recordChapter("wok", 3);
+  await flushPromises();
+  expect(sync.lastAcked("wok")).toEqual({ chapter: 3, paragraph: null });
+});

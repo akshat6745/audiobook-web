@@ -139,12 +139,17 @@ class ProgressSync {
           item.pos.chapter,
           item.sendParagraph ? item.pos.paragraph ?? undefined : undefined
         );
+        // Record what *this tab* wrote. A chapter-only write's echo carries
+        // whatever paragraph the server already had — possibly one another
+        // device just saved — and that must not count as ours, or a later
+        // move on the phone would look like "nothing changed".
         this.acked.set(novel, {
           chapter: echoed?.lastChapterRead ?? item.pos.chapter,
-          paragraph:
-            echoed && "lastParagraphIndex" in echoed
+          paragraph: item.sendParagraph
+            ? echoed && "lastParagraphIndex" in echoed
               ? echoed.lastParagraphIndex
-              : item.pos.paragraph,
+              : item.pos.paragraph
+            : null,
         });
         this.failures.delete(novel);
       } catch (err) {

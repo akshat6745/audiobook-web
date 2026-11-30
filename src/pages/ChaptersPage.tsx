@@ -3,8 +3,8 @@ import { useParams, useNavigate } from "react-router-dom";
 import {
   fetchChapters,
   fetchUserProgressForNovel,
-  saveUserProgress,
 } from "../services/api";
+import { progressSync } from "../services/progressSync";
 import { getCurrentUsername, parseNovelName } from "../utils/config";
 import { Chapter, PaginatedChapters } from "../types";
 import LoadingSpinner from "../components/LoadingSpinner";
@@ -89,17 +89,10 @@ const ChaptersPage: React.FC = () => {
   const handleChapterClick = async (chapter: Chapter) => {
     if (!novelName) return;
 
-    const username = getCurrentUsername();
-    if (username) {
-      try {
-        await saveUserProgress(
-          decodeURIComponent(novelName),
-          chapter.chapterNumber
-        );
-        setUserProgress(chapter.chapterNumber);
-      } catch (err) {
-        console.error("Failed to save progress:", err);
-      }
+    // Queued, not awaited: the chapter page records the exact paragraph.
+    if (getCurrentUsername()) {
+      progressSync.recordChapter(decodeURIComponent(novelName), chapter.chapterNumber);
+      setUserProgress(chapter.chapterNumber);
     }
 
     // Get the last chapter number to pass along
@@ -122,7 +115,7 @@ const ChaptersPage: React.FC = () => {
 
   if (!novelName) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-dark-950 via-dark-900 to-dark-800 flex items-center justify-center pt-24">
+      <div className="min-h-screen bg-lamp-bg flex items-center justify-center pt-24">
         <div className="glass-dark p-8 rounded-2xl border border-red-500/20 shadow-glow-lg">
           <div className="w-16 h-16 mx-auto mb-6 bg-gradient-to-br from-red-400 to-red-600 rounded-full flex items-center justify-center">
             <svg
@@ -149,7 +142,7 @@ const ChaptersPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-dark-950 via-dark-900 to-dark-800 flex items-center justify-center pt-24">
+      <div className="min-h-screen bg-lamp-bg flex items-center justify-center pt-24">
         <div className="text-center">
           <LoadingSpinner
             size="xl"
@@ -163,7 +156,7 @@ const ChaptersPage: React.FC = () => {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-dark-950 via-dark-900 to-dark-800 pt-24 px-4">
+      <div className="min-h-screen bg-lamp-bg pt-24 px-4">
         <div className="max-w-2xl mx-auto">
           <div className="glass-dark p-8 rounded-2xl border border-red-500/20 shadow-glow-lg">
             <div className="w-16 h-16 mx-auto mb-6 bg-gradient-to-br from-red-400 to-red-600 rounded-full flex items-center justify-center">
@@ -217,7 +210,7 @@ const ChaptersPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-dark-950 via-dark-900 to-dark-800 pt-24 pb-8">
+    <div className="min-h-screen bg-lamp-bg pt-24 pb-8">
       {/* Background effects */}
       <div className="fixed inset-0 bg-mesh opacity-20 pointer-events-none" />
 

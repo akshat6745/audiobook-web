@@ -42,6 +42,10 @@ export interface User {
 export interface ReadingProgress {
   novelName: string;
   lastChapterRead: number;
+  /** 0-based into the chapter's content, title not counted; null = start. */
+  lastParagraphIndex?: number | null;
+  /** Server clock, UTC without a zone suffix. */
+  lastReadDate?: string | null;
 }
 
 export interface UserProgress {

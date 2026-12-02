@@ -10,6 +10,7 @@ import CylinderCarousel from "../effects/CylinderCarousel";
 import FlipCard from "../effects/FlipCard";
 import LiquidReveal from "../effects/LiquidReveal";
 import { parseServerTime } from "../services/progressSync";
+import RecapCard from "../components/RecapCard";
 
 /** EPUB descriptions often carry markup. */
 const plain = (raw?: string | null) =>
@@ -286,6 +287,11 @@ const NovelsPage: React.FC = () => {
                     />
                   </div>
                 ) : null}
+                <RecapCard
+                  novelName={frontEntry.novelName}
+                  chapter={frontEntry.lastChapterRead}
+                  onResume={() => openChapter(frontEntry.novelName, frontEntry.lastChapterRead)}
+                />
                 <button
                   onClick={() => openChapter(frontEntry.novelName, frontEntry.lastChapterRead)}
                   className="mt-5 inline-flex items-center gap-2 rounded-full bg-lamp-primary px-6 py-3 font-semibold text-lamp-onPrimary transition-transform hover:scale-[1.03] active:scale-[0.98]"

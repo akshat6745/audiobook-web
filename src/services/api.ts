@@ -12,7 +12,10 @@ import {
 import { clearUserSession, getToken } from "../utils/config";
 
 // Python backend (a GCP e2 instance) — the only server the web app talks to.
-export const API_BASE_URL = "https://34.3.108.45.sslip.io";
+// REACT_APP_API_BASE_URL overrides it for local development
+// (e.g. http://127.0.0.1:8000); never set it in a production build.
+export const API_BASE_URL =
+  process.env.REACT_APP_API_BASE_URL || "https://34.3.108.45.sslip.io";
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -220,6 +223,47 @@ export const fetchUserProgressForNovel = async (
   const encodedNovelName = encodeURIComponent(novelName);
   const response = await api.get(`/user/progress/${encodedNovelName}`);
   return response.data;
+};
+
+// ── AI features (backend docs: AI_FEATURES_PLAN.md) ──────────────────────────
+
+/** Which AI features the server has switched on; [] when none (or old server). */
+export const fetchAiFeatures = async (): Promise<string[]> => {
+  try {
+    const response = await api.get("/ai/status");
+    return response.data?.features ?? [];
+  } catch {
+    return [];
+  }
+};
+
+export interface RecapChapter {
+  chapterNumber: number;
+  title?: string | null;
+  summary: string;
+}
+
+export interface Recap {
+  novel: string;
+  currentChapter: number;
+  lastReadDate?: string | null;
+  chapters: RecapChapter[];
+}
+
+/**
+ * "Previously…": summaries of up to 3 chapters before the reader's current
+ * one. The server limits it by the reader's saved progress (spoiler-safe).
+ * null when there's nothing to recap yet (204) or recaps are off (404).
+ */
+export const fetchRecap = async (novel: string): Promise<Recap | null> => {
+  try {
+    const response = await api.get("/ai/recap", { params: { novel } });
+    return response.status === 200 && response.data?.chapters?.length
+      ? response.data
+      : null;
+  } catch {
+    return null;
+  }
 };
 
 // Error handling interceptor

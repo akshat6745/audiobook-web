@@ -284,6 +284,8 @@ export interface AskAnswer {
   /** glossary: from stored character notes; cache: asked before; model: new answer. */
   source: "glossary" | "cache" | "model";
   chapters: number[];
+  /** The book's own names for those chapters ("Chapter 3", "Prologue"). */
+  chapterLabels?: string[];
   position: { chapter: number; paragraph: number };
 }
 

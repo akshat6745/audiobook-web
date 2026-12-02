@@ -23,6 +23,7 @@ test("asks, shows the answer with its chapters, and sends history on follow-ups"
   mocked.fetchAiFeatures.mockResolvedValue(["recap", "ask"]);
   mocked.askBook
     .mockResolvedValueOnce({ answer: "Kelsier is a thief.", source: "model", chapters: [7, 9],
+                             chapterLabels: ["Chapter 3", "Chapter 5"],
                              position: { chapter: 10, paragraph: 13 } })
     .mockResolvedValueOnce({ answer: "He escaped the Pits.", source: "cache", chapters: [9],
                              position: { chapter: 10, paragraph: 13 } });
@@ -31,7 +32,7 @@ test("asks, shows the answer with its chapters, and sends history on follow-ups"
   fireEvent.change(input, { target: { value: "Who is Kelsier?" } });
   fireEvent.click(screen.getByText("Ask"));
   expect(await screen.findByText("Kelsier is a thief.")).toBeInTheDocument();
-  expect(screen.getByText("Based on chapters 7 and 9")).toBeInTheDocument();
+  expect(screen.getByText("Based on chapters 3 and 5")).toBeInTheDocument();
   expect(mocked.askBook).toHaveBeenCalledWith("the-final-empire", "Who is Kelsier?", []);
 
   fireEvent.change(input, { target: { value: "Where was he before?" } });

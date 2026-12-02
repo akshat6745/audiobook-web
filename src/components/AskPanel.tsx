@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { askBook, AskAnswer, generateTts } from "../services/api";
 import { useAiFeature } from "../services/aiFeatures";
 import { getAudioSettings } from "../utils/config";
+import { joinChapterLabels } from "../utils/chapterLabel";
 
 interface Turn {
   question: string;
@@ -11,16 +12,9 @@ interface Turn {
 
 const SUGGESTIONS = ["What just happened?", "Remind me who's who so far", "Why does this matter?"];
 
-const chapterList = (chapters: number[]): string => {
-  if (!chapters.length) return "";
-  const sorted = [...chapters].sort((a, b) => a - b);
-  return sorted.length === 1
-    ? `chapter ${sorted[0]}`
-    : `chapters ${sorted.slice(0, -1).join(", ")} and ${sorted[sorted.length - 1]}`;
-};
-
 const sourceNote = (r: AskAnswer): string => {
-  const from = chapterList(r.chapters);
+  const labels = r.chapterLabels?.length ? r.chapterLabels : r.chapters.map((n) => `Chapter ${n}`);
+  const from = joinChapterLabels(labels);
   if (r.source === "glossary") return `From the character notes${from ? ` · ${from}` : ""}`;
   return from ? `Based on ${from}` : "Based on the story so far";
 };

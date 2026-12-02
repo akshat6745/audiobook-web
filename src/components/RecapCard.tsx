@@ -3,6 +3,7 @@ import { fetchRecap, generateTts, Recap } from "../services/api";
 import { aiFeatures } from "../services/aiFeatures";
 import { parseServerTime } from "../services/progressSync";
 import { getAudioSettings } from "../utils/config";
+import { chapterLabel } from "../utils/chapterLabel";
 
 export { resetAiFeatures } from "../services/aiFeatures";
 
@@ -11,7 +12,7 @@ export const recapScript = (recap: Recap): string =>
   ["Previously."]
     .concat(
       recap.chapters.map(
-        (c) => `Chapter ${c.chapterNumber}${c.title ? `, ${c.title}` : ""}. ${c.summary}`
+        (c) => `${chapterLabel(c.chapterNumber, c.title)}. ${c.summary}`
       ),
       recap.soFar?.sections.length
         ? [`So far in this chapter. ${recap.soFar.sections.join(" ")}`]
@@ -131,11 +132,19 @@ const RecapCard: React.FC<RecapCardProps> = ({
   if (!recap) return null;
 
   const soFar = recap.soFar?.sections.length ? recap.soFar : null;
-  let range = `So far in chapter ${recap.currentChapter}`;
+  const here = soFar ? chapterLabel(soFar.chapterNumber, soFar.title) : "";
+  let range = `So far in ${here}`;
   if (recap.chapters.length) {
-    const first = recap.chapters[0].chapterNumber;
-    const last = recap.chapters[recap.chapters.length - 1].chapterNumber;
-    range = first === last ? `Chapter ${first}` : `Chapters ${first}–${last}`;
+    const labels = recap.chapters.map((c) => chapterLabel(c.chapterNumber, c.title));
+    const nums = labels.map((l) => /^Chapter (\d+)$/.exec(l)?.[1]);
+    const first = labels[0];
+    const last = labels[labels.length - 1];
+    range =
+      labels.length === 1
+        ? first
+        : nums[0] && nums[nums.length - 1]
+          ? `Chapters ${nums[0]}–${nums[nums.length - 1]}`
+          : `${first} – ${last}`;
     if (soFar) range += ` & so far`;
   }
   const since = sinceText(recap.lastReadDate);
@@ -172,8 +181,7 @@ const RecapCard: React.FC<RecapCardProps> = ({
             {recap.chapters.map((c) => (
               <li key={c.chapterNumber}>
                 <p className="text-[11px] font-semibold tracking-[0.12em] text-lamp-muted">
-                  CHAPTER {c.chapterNumber}
-                  {c.title ? ` · ${c.title.toUpperCase()}` : ""}
+                  {chapterLabel(c.chapterNumber, c.title).toUpperCase()}
                 </p>
                 <p className="mt-1 font-serif text-[15px] leading-relaxed text-lamp-text/85">
                   {c.summary}
@@ -183,8 +191,7 @@ const RecapCard: React.FC<RecapCardProps> = ({
             {soFar && (
               <li>
                 <p className="text-[11px] font-semibold tracking-[0.12em] text-lamp-primary/80">
-                  SO FAR IN CHAPTER {soFar.chapterNumber}
-                  {soFar.title ? ` · ${soFar.title.toUpperCase()}` : ""}
+                  SO FAR IN {here.toUpperCase()}
                 </p>
                 <ul className="mt-1 space-y-1.5">
                   {soFar.sections.map((t, i) => (

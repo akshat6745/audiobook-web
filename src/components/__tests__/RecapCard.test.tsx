@@ -37,7 +37,7 @@ test("shows the chapters before the current one and continues", async () => {
   mocked.fetchRecap.mockResolvedValue(RECAP);
   const onContinue = jest.fn();
   render(<Harness chapter={12} onContinue={onContinue} />);
-  expect(await screen.findByText("Chapters 9–11")).toBeInTheDocument();
+  expect(await screen.findByText("Ruin – Chapter 11")).toBeInTheDocument();
   expect(screen.getByText("Kaladin is sold.")).toBeInTheDocument();
   fireEvent.click(screen.getByText("Continue chapter 12"));
   expect(onContinue).toHaveBeenCalled();
@@ -64,7 +64,7 @@ test("renders nothing when recap is off", async () => {
 
 test("narration script reads each chapter's title and summary", () => {
   expect(recapScript(RECAP)).toBe(
-    "Previously.\n\nChapter 9, Ruin. Kaladin is sold.\n\nChapter 11. The bridge crew runs."
+    "Previously.\n\nRuin. Kaladin is sold.\n\nChapter 11. The bridge crew runs."
   );
 });
 
@@ -76,7 +76,19 @@ test("shows what has happened so far in the current chapter", async () => {
              sections: ["Kaladin woke in the barracks."] },
   });
   render(<Harness chapter={12} onContinue={() => {}} />);
-  expect(await screen.findByText("Chapters 9–11 & so far")).toBeInTheDocument();
-  expect(screen.getByText(/SO FAR IN CHAPTER 12/)).toBeInTheDocument();
+  expect(await screen.findByText("Ruin – Chapter 11 & so far")).toBeInTheDocument();
+  expect(screen.getByText(/SO FAR IN BRIDGE FOUR/)).toBeInTheDocument();
   expect(screen.getByText("Kaladin woke in the barracks.")).toBeInTheDocument();
+});
+
+test("uses the book's numbering, not the app's position", async () => {
+  mocked.fetchAiFeatures.mockResolvedValue(["recap"]);
+  mocked.fetchRecap.mockResolvedValue({
+    novel: "fe", currentChapter: 10, chapters: [
+      { chapterNumber: 7, title: "3", summary: "a" },
+      { chapterNumber: 9, title: "5", summary: "b" }],
+  });
+  render(<Harness chapter={10} onContinue={() => {}} />);
+  expect(await screen.findByText("Chapters 3–5")).toBeInTheDocument();
+  expect(screen.getByText("CHAPTER 3")).toBeInTheDocument();
 });

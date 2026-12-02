@@ -30,21 +30,16 @@ const sinceText = (raw?: string | null): string | null => {
   return days === 1 ? "yesterday" : `${days} days ago`;
 };
 
-interface RecapCardProps {
-  novelName: string;
-  /** Keyed on it so a new position refetches. */
-  chapter: number;
-  onResume: () => void;
-}
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * "Previously…" for a book in progress: summaries of the chapters before the
- * current one, readable or narrated, then straight back into the book.
- * Renders nothing when recaps are off or there's nothing to recap.
+ * The reader's recap for a book, plus narration. With `forChapter`, only a
+ * recap for that chapter counts: the page may open before its progress save
+ * reaches the server, so a recap for another chapter is retried briefly and
+ * then dropped.
  */
-const RecapCard: React.FC<RecapCardProps> = ({ novelName, chapter, onResume }) => {
+export const useRecap = (novelName: string | undefined, forChapter?: number) => {
   const [recap, setRecap] = useState<Recap | null>(null);
-  const [open, setOpen] = useState(false);
   const [audio, setAudio] = useState<"idle" | "loading" | "playing">("idle");
   const [error, setError] = useState<string | null>(null);
   const player = useRef<HTMLAudioElement | null>(null);
@@ -63,26 +58,28 @@ const RecapCard: React.FC<RecapCardProps> = ({ novelName, chapter, onResume }) =
   useEffect(() => {
     let live = true;
     setRecap(null);
-    setOpen(false);
     setError(null);
     stop();
-    aiFeatures()
-      .then((f) => (f.includes("recap") ? fetchRecap(novelName) : null))
-      .then((r) => live && setRecap(r));
+    if (!novelName) return;
+    (async () => {
+      if (!(await aiFeatures()).includes("recap")) return;
+      for (let attempt = 0; attempt < 3 && live; attempt++) {
+        if (attempt) await wait(1500);
+        const r = await fetchRecap(novelName);
+        if (!live) return;
+        if (!r) return setRecap(null);
+        if (forChapter == null || r.currentChapter === forChapter) return setRecap(r);
+      }
+    })();
     return () => {
       live = false;
       stop();
     };
-  }, [novelName, chapter]);
+  }, [novelName, forChapter]);
 
-  if (!recap) return null;
-
-  const first = recap.chapters[0].chapterNumber;
-  const last = recap.chapters[recap.chapters.length - 1].chapterNumber;
-  const range = first === last ? `chapter ${first}` : `chapters ${first}–${last}`;
-  const since = sinceText(recap.lastReadDate);
-
-  const listen = async () => {
+  /** Narrate the recap; `then` runs when it finishes playing. */
+  const listen = async (then?: () => void) => {
+    if (!recap) return;
     setError(null);
     setAudio("loading");
     try {
@@ -91,79 +88,133 @@ const RecapCard: React.FC<RecapCardProps> = ({ novelName, chapter, onResume }) =
       player.current = a;
       a.onended = () => {
         stop();
-        onResume();
+        then?.();
       };
       await a.play();
       setAudio("playing");
-    } catch (e) {
+    } catch {
       stop();
       setError("Couldn't play the recap. You can still read it here.");
     }
   };
 
+  return { recap, audio, error, listen, stop };
+};
+
+type RecapState = ReturnType<typeof useRecap>;
+
+interface RecapCardProps {
+  state: RecapState;
+  /** Called by "continue" and after narration ends. */
+  onContinue: () => void;
+  /** Label of the continue button; omitted = no button. */
+  continueLabel?: string;
+  /**
+   * inline: a card in the page flow, collapsible.
+   * panel: the chapter page's side column (always open, compact).
+   */
+  variant?: "inline" | "panel";
+  defaultOpen?: boolean;
+}
+
+/**
+ * "Previously…": summaries of the chapters before the reader's current one
+ * (the server limits them by saved progress, so nothing ahead is ever shown),
+ * readable or narrated. Renders nothing when there's nothing to recap.
+ */
+const RecapCard: React.FC<RecapCardProps> = ({
+  state,
+  onContinue,
+  continueLabel,
+  variant = "inline",
+  defaultOpen = true,
+}) => {
+  const { recap, audio, error, listen, stop } = state;
+  const [open, setOpen] = useState(defaultOpen);
+  if (!recap) return null;
+
+  const first = recap.chapters[0].chapterNumber;
+  const last = recap.chapters[recap.chapters.length - 1].chapterNumber;
+  const range = first === last ? `Chapter ${first}` : `Chapters ${first}–${last}`;
+  const since = sinceText(recap.lastReadDate);
+  const panel = variant === "panel";
+
   return (
-    <div className="mx-auto mt-5 max-w-md rounded-2xl border border-lamp-outline bg-lamp-bg/60 text-left">
+    <section
+      aria-label="Previously"
+      className={`rounded-2xl border border-lamp-outline bg-lamp-surface/80 text-left ${
+        panel ? "flex max-h-full flex-col" : ""
+      }`}
+    >
       <button
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-sm"
+        className="flex w-full items-start justify-between gap-3 px-5 pb-3 pt-4 text-left"
       >
         <span>
-          <span className="font-serif text-base font-semibold text-lamp-primary">Previously…</span>
-          <span className="ml-2 text-lamp-muted">
-            {range}
-            {since ? ` · last listened ${since}` : ""}
+          <span className="block text-[11px] font-semibold tracking-[0.18em] text-lamp-muted">
+            PREVIOUSLY
           </span>
+          <span className="mt-1 block font-serif text-lg font-semibold text-lamp-primary">
+            {range}
+          </span>
+          {since && (
+            <span className="mt-0.5 block text-xs text-lamp-muted">Last listened {since}</span>
+          )}
         </span>
-        <span aria-hidden className="text-lamp-muted">{open ? "▴" : "▾"}</span>
+        <span aria-hidden className="mt-1 text-lamp-muted">{open ? "▴" : "▾"}</span>
       </button>
       {open && (
-        <div className="border-t border-lamp-outline px-4 pb-4 pt-3">
-          <ol className="space-y-3">
+        <div className={`border-t border-lamp-outline px-5 pb-5 pt-4 ${panel ? "min-h-0 overflow-y-auto" : ""}`}>
+          <ol className="space-y-4">
             {recap.chapters.map((c) => (
               <li key={c.chapterNumber}>
                 <p className="text-[11px] font-semibold tracking-[0.12em] text-lamp-muted">
                   CHAPTER {c.chapterNumber}
                   {c.title ? ` · ${c.title.toUpperCase()}` : ""}
                 </p>
-                <p className="mt-1 text-sm leading-relaxed text-lamp-text/85">{c.summary}</p>
+                <p className="mt-1 font-serif text-[15px] leading-relaxed text-lamp-text/85">
+                  {c.summary}
+                </p>
               </li>
             ))}
           </ol>
-          {error && <p className="mt-3 text-xs text-red-300">{error}</p>}
-          <div className="mt-4 flex flex-wrap gap-2">
+          {error && <p className="mt-3 text-xs text-lamp-error">{error}</p>}
+          <div className="mt-5 flex flex-wrap gap-2">
             {audio === "playing" ? (
               <button
                 onClick={stop}
-                className="rounded-full border border-lamp-outline px-4 py-2 text-sm hover:border-lamp-primary/60"
+                className="rounded-full border border-lamp-outline px-4 py-2 text-sm text-lamp-text hover:border-lamp-primary/60"
               >
-                ■ Stop recap
+                ■ Stop
               </button>
             ) : (
               <button
-                onClick={listen}
+                onClick={() => listen(onContinue)}
                 disabled={audio === "loading"}
-                className="rounded-full border border-lamp-primary/60 px-4 py-2 text-sm text-lamp-primary disabled:opacity-60"
+                className="rounded-full bg-lamp-primary px-4 py-2 text-sm font-semibold text-lamp-onPrimary transition-transform hover:scale-[1.03] disabled:opacity-60"
               >
-                {audio === "loading" ? "Preparing audio…" : "▶ Listen to recap"}
+                {audio === "loading" ? "Preparing…" : "▶ Listen"}
               </button>
             )}
-            <button
-              onClick={() => {
-                stop();
-                onResume();
-              }}
-              className="rounded-full px-4 py-2 text-sm text-lamp-muted hover:text-lamp-text"
-            >
-              Skip to chapter {recap.currentChapter}
-            </button>
+            {continueLabel && (
+              <button
+                onClick={() => {
+                  stop();
+                  onContinue();
+                }}
+                className="rounded-full border border-lamp-outline px-4 py-2 text-sm text-lamp-text hover:border-lamp-primary/60"
+              >
+                {continueLabel}
+              </button>
+            )}
           </div>
-          <p className="mt-3 text-[11px] text-lamp-muted">
-            AI summary of earlier chapters only. Nothing from where you are now or later.
+          <p className="mt-4 text-[11px] leading-snug text-lamp-muted">
+            AI summary of chapters you've already heard. Nothing from here on.
           </p>
         </div>
       )}
-    </div>
+    </section>
   );
 };
 

@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom";
 import React from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import RecapCard, { recapScript, resetAiFeatures } from "../RecapCard";
+import RecapCard, { recapScript, resetAiFeatures, useRecap } from "../RecapCard";
 import * as api from "../../services/api";
 
 jest.mock("../../services/api", () => ({
@@ -22,27 +22,41 @@ const RECAP: api.Recap = {
   ],
 };
 
+const Harness = ({ chapter, onContinue }: { chapter?: number; onContinue: () => void }) => {
+  const state = useRecap("book", chapter);
+  return <RecapCard state={state} onContinue={onContinue} continueLabel="Continue chapter 12" />;
+};
+
 beforeEach(() => {
   jest.resetAllMocks();
   resetAiFeatures();
 });
 
-test("shows the chapters before the current one and resumes", async () => {
+test("shows the chapters before the current one and continues", async () => {
   mocked.fetchAiFeatures.mockResolvedValue(["recap"]);
   mocked.fetchRecap.mockResolvedValue(RECAP);
-  const onResume = jest.fn();
-  render(<RecapCard novelName="book" chapter={12} onResume={onResume} />);
-  fireEvent.click(await screen.findByText("Previously…"));
-  expect(screen.getByText(/chapters 9–11/)).toBeInTheDocument();
+  const onContinue = jest.fn();
+  render(<Harness chapter={12} onContinue={onContinue} />);
+  expect(await screen.findByText("Chapters 9–11")).toBeInTheDocument();
   expect(screen.getByText("Kaladin is sold.")).toBeInTheDocument();
-  fireEvent.click(screen.getByText("Skip to chapter 12"));
-  expect(onResume).toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Continue chapter 12"));
+  expect(onContinue).toHaveBeenCalled();
   expect(mocked.fetchRecap).toHaveBeenCalledWith("book");
 });
 
-test("renders nothing when recap is off or empty", async () => {
+test("a recap for another chapter is not shown", async () => {
+  mocked.fetchAiFeatures.mockResolvedValue(["recap"]);
+  mocked.fetchRecap.mockResolvedValue(RECAP);
+  jest.useFakeTimers();
+  const { container } = render(<Harness chapter={5} onContinue={() => {}} />);
+  await waitFor(() => expect(mocked.fetchRecap).toHaveBeenCalledTimes(1));
+  jest.useRealTimers();
+  expect(container).toBeEmptyDOMElement();
+});
+
+test("renders nothing when recap is off", async () => {
   mocked.fetchAiFeatures.mockResolvedValue([]);
-  const { container } = render(<RecapCard novelName="book" chapter={3} onResume={() => {}} />);
+  const { container } = render(<Harness onContinue={() => {}} />);
   await waitFor(() => expect(mocked.fetchAiFeatures).toHaveBeenCalled());
   expect(mocked.fetchRecap).not.toHaveBeenCalled();
   expect(container).toBeEmptyDOMElement();

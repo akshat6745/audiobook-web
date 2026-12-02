@@ -5,6 +5,7 @@ import {
   fetchUserProgressForNovel,
 } from "../services/api";
 import { progressSync } from "../services/progressSync";
+import RecapCard, { useRecap } from "../components/RecapCard";
 import { getCurrentUsername, parseNovelName } from "../utils/config";
 import { Chapter, PaginatedChapters } from "../types";
 import LoadingSpinner from "../components/LoadingSpinner";
@@ -111,6 +112,19 @@ const ChaptersPage: React.FC = () => {
     if (page >= 1 && page <= chaptersData.total_pages && page !== currentPage) {
       loadChapters(page);
     }
+  };
+
+  // Hooks stay above the early returns.
+  const recap = useRecap(novelName ? decodeURIComponent(novelName) : undefined, userProgress ?? undefined);
+
+  const resume = async () => {
+    const lastChapterNumber = await getLastChapterNumber();
+    navigate(`/novels/${novelName}/chapters/${userProgress}`, {
+      state: {
+        lastChapterNumber: lastChapterNumber,
+        isLastChapter: userProgress === lastChapterNumber,
+      },
+    });
   };
 
   if (!novelName) {
@@ -278,15 +292,7 @@ const ChaptersPage: React.FC = () => {
                   </div>
                 </div>
                 <button
-                  onClick={async () => {
-                    const lastChapterNumber = await getLastChapterNumber();
-                    navigate(`/novels/${novelName}/chapters/${userProgress}`, {
-                      state: {
-                        lastChapterNumber: lastChapterNumber,
-                        isLastChapter: userProgress === lastChapterNumber
-                      }
-                    });
-                  }}
+                  onClick={resume}
                   className="btn-modern bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white px-6 py-3 rounded-xl font-semibold shadow-glow hover:shadow-glow-lg transition-all duration-300 focus-ring"
                 >
                   <span className="flex items-center space-x-2">
@@ -308,6 +314,16 @@ const ChaptersPage: React.FC = () => {
                 </button>
               </div>
             </div>
+          </div>
+        )}
+
+        {userProgress && recap.recap && (
+          <div className="mb-8 animate-fade-in-up" style={{ animationDelay: "0.15s" }}>
+            <RecapCard
+              state={recap}
+              onContinue={resume}
+              continueLabel={`Continue chapter ${userProgress}`}
+            />
           </div>
         )}
 

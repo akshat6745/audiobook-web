@@ -8,6 +8,7 @@ import React, {
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import ChapterContent from "../components/ChapterContent";
 import AudioPlayer from "../components/AudioPlayer";
+import RecapCard, { useRecap } from "../components/RecapCard";
 import LoadingSpinner from "../components/LoadingSpinner";
 import {
   fetchChapterContent,
@@ -501,6 +502,25 @@ const ChapterContentPage: React.FC = () => {
     );
   }, [chapterContent, currentChapterNumber]);
 
+  // "Previously…" for this chapter (only when it's the reader's current one).
+  const recap = useRecap(
+    novelName ? decodeURIComponent(novelName) : undefined,
+    currentChapterNumber
+  );
+
+  const startPlayback = () => {
+    // Resume at the restored paragraph; otherwise start from the
+    // chapter title if it exists, else the first paragraph.
+    const startIndex =
+      resumedHere && activeParagraphIndex !== null
+        ? activeParagraphIndex
+        : chapterContent?.chapterTitle
+          ? -1
+          : 0;
+    setActiveParagraphIndex(startIndex);
+    setShowAudioPlayer(true);
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-lamp-bg flex items-center justify-center pt-24">
@@ -817,11 +837,40 @@ const ChapterContentPage: React.FC = () => {
         </div>
       )}
 
+      {/* "Previously…" in the empty left margin on wide screens (the text
+          column is 680px); the right margin is kept for "Ask the book". */}
+      {recap.recap && (
+        <aside
+          className={`fixed left-0 top-44 z-30 hidden w-[calc((100vw-680px)/2)] justify-end pl-6 pr-8 xl:flex ${
+            showAudioPlayer ? "bottom-52" : "bottom-6"
+          }`}
+        >
+          <div className="flex max-h-full w-full max-w-[340px] flex-col">
+            <RecapCard
+              state={recap}
+              variant="panel"
+              onContinue={showAudioPlayer ? () => {} : startPlayback}
+              continueLabel={showAudioPlayer ? undefined : "Play chapter"}
+            />
+          </div>
+        </aside>
+      )}
+
       {/* Chapter Content */}
       <div
         className={`pt-40 ${showAudioPlayer ? "pb-48" : "pb-8"}`}
         ref={contentContainerRef}
       >
+        {recap.recap && (
+          <div className="mx-auto max-w-[680px] px-5 pt-6 xl:hidden">
+            <RecapCard
+              state={recap}
+              defaultOpen={false}
+              onContinue={startPlayback}
+              continueLabel="Play chapter"
+            />
+          </div>
+        )}
         <ChapterContent
           paragraphs={paragraphs}
           activeParagraphIndex={activeParagraphIndex}
@@ -866,18 +915,7 @@ const ChapterContentPage: React.FC = () => {
       {!showAudioPlayer && paragraphs.length > 0 && (
         <div className="px-4 pb-8">
           <button
-            onClick={() => {
-              // Resume at the restored paragraph; otherwise start from the
-              // chapter title if it exists, else the first paragraph.
-              const startIndex =
-                resumedHere && activeParagraphIndex !== null
-                  ? activeParagraphIndex
-                  : chapterContent?.chapterTitle
-                    ? -1
-                    : 0;
-              setActiveParagraphIndex(startIndex);
-              setShowAudioPlayer(true);
-            }}
+            onClick={startPlayback}
             className="mx-auto block w-full max-w-[680px] rounded-full bg-lamp-primary p-4 font-semibold text-lamp-onPrimary transition-transform hover:scale-[1.01] active:scale-[0.99]"
           >
             <div className="flex items-center justify-center gap-3">

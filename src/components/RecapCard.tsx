@@ -1,16 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
-import { fetchAiFeatures, fetchRecap, generateTts, Recap } from "../services/api";
+import { fetchRecap, generateTts, Recap } from "../services/api";
+import { aiFeatures } from "../services/aiFeatures";
 import { parseServerTime } from "../services/progressSync";
 import { getAudioSettings } from "../utils/config";
 
-// One /ai/status call per page load.
-let featuresOnce: Promise<string[]> | null = null;
-const aiFeatures = () => (featuresOnce ??= fetchAiFeatures());
-
-/** Exposed for tests. */
-export const resetAiFeatures = () => {
-  featuresOnce = null;
-};
+export { resetAiFeatures } from "../services/aiFeatures";
 
 /** What gets narrated: a short lead-in, then each chapter's summary. */
 export const recapScript = (recap: Recap): string =>
@@ -18,7 +12,10 @@ export const recapScript = (recap: Recap): string =>
     .concat(
       recap.chapters.map(
         (c) => `Chapter ${c.chapterNumber}${c.title ? `, ${c.title}` : ""}. ${c.summary}`
-      )
+      ),
+      recap.soFar?.sections.length
+        ? [`So far in this chapter. ${recap.soFar.sections.join(" ")}`]
+        : []
     )
     .join("\n\n");
 
@@ -133,9 +130,14 @@ const RecapCard: React.FC<RecapCardProps> = ({
   const [open, setOpen] = useState(defaultOpen);
   if (!recap) return null;
 
-  const first = recap.chapters[0].chapterNumber;
-  const last = recap.chapters[recap.chapters.length - 1].chapterNumber;
-  const range = first === last ? `Chapter ${first}` : `Chapters ${first}–${last}`;
+  const soFar = recap.soFar?.sections.length ? recap.soFar : null;
+  let range = `So far in chapter ${recap.currentChapter}`;
+  if (recap.chapters.length) {
+    const first = recap.chapters[0].chapterNumber;
+    const last = recap.chapters[recap.chapters.length - 1].chapterNumber;
+    range = first === last ? `Chapter ${first}` : `Chapters ${first}–${last}`;
+    if (soFar) range += ` & so far`;
+  }
   const since = sinceText(recap.lastReadDate);
   const panel = variant === "panel";
 
@@ -178,6 +180,21 @@ const RecapCard: React.FC<RecapCardProps> = ({
                 </p>
               </li>
             ))}
+            {soFar && (
+              <li>
+                <p className="text-[11px] font-semibold tracking-[0.12em] text-lamp-primary/80">
+                  SO FAR IN CHAPTER {soFar.chapterNumber}
+                  {soFar.title ? ` · ${soFar.title.toUpperCase()}` : ""}
+                </p>
+                <ul className="mt-1 space-y-1.5">
+                  {soFar.sections.map((t, i) => (
+                    <li key={i} className="font-serif text-[15px] leading-relaxed text-lamp-text/85">
+                      {t}
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            )}
           </ol>
           {error && <p className="mt-3 text-xs text-lamp-error">{error}</p>}
           <div className="mt-5 flex flex-wrap gap-2">
@@ -210,7 +227,7 @@ const RecapCard: React.FC<RecapCardProps> = ({
             )}
           </div>
           <p className="mt-4 text-[11px] leading-snug text-lamp-muted">
-            AI summary of chapters you've already heard. Nothing from here on.
+            AI summary of what you've already heard. Nothing from here on.
           </p>
         </div>
       )}

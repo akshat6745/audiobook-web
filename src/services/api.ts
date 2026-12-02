@@ -248,6 +248,13 @@ export interface Recap {
   currentChapter: number;
   lastReadDate?: string | null;
   chapters: RecapChapter[];
+  /** The current chapter's sections that ended before the saved paragraph. */
+  soFar?: {
+    chapterNumber: number;
+    title?: string | null;
+    paragraphIndex: number;
+    sections: string[];
+  } | null;
 }
 
 /**
@@ -258,12 +265,39 @@ export interface Recap {
 export const fetchRecap = async (novel: string): Promise<Recap | null> => {
   try {
     const response = await api.get("/ai/recap", { params: { novel } });
-    return response.status === 200 && response.data?.chapters?.length
-      ? response.data
+    const d = response.data;
+    return response.status === 200 && (d?.chapters?.length || d?.soFar?.sections?.length)
+      ? d
       : null;
   } catch {
     return null;
   }
+};
+
+export interface AskTurn {
+  question: string;
+  answer: string;
+}
+
+export interface AskAnswer {
+  answer: string;
+  /** glossary: from stored character notes; cache: asked before; model: new answer. */
+  source: "glossary" | "cache" | "model";
+  chapters: number[];
+  position: { chapter: number; paragraph: number };
+}
+
+/**
+ * Ask the book. The server answers only from the story before the reader's
+ * saved position. Errors carry the server's message (quota, model offline).
+ */
+export const askBook = async (
+  novel: string,
+  question: string,
+  history: AskTurn[] = []
+): Promise<AskAnswer> => {
+  const response = await api.post("/ai/ask", { novel, question, history }, { timeout: 120_000 });
+  return response.data;
 };
 
 // Error handling interceptor

@@ -67,3 +67,16 @@ test("narration script reads each chapter's title and summary", () => {
     "Previously.\n\nChapter 9, Ruin. Kaladin is sold.\n\nChapter 11. The bridge crew runs."
   );
 });
+
+test("shows what has happened so far in the current chapter", async () => {
+  mocked.fetchAiFeatures.mockResolvedValue(["recap"]);
+  mocked.fetchRecap.mockResolvedValue({
+    ...RECAP,
+    soFar: { chapterNumber: 12, title: "Bridge Four", paragraphIndex: 40,
+             sections: ["Kaladin woke in the barracks."] },
+  });
+  render(<Harness chapter={12} onContinue={() => {}} />);
+  expect(await screen.findByText("Chapters 9–11 & so far")).toBeInTheDocument();
+  expect(screen.getByText(/SO FAR IN CHAPTER 12/)).toBeInTheDocument();
+  expect(screen.getByText("Kaladin woke in the barracks.")).toBeInTheDocument();
+});

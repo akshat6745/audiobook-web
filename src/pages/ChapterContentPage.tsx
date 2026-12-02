@@ -9,6 +9,7 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import ChapterContent from "../components/ChapterContent";
 import AudioPlayer from "../components/AudioPlayer";
 import RecapCard, { useRecap } from "../components/RecapCard";
+import AskPanel from "../components/AskPanel";
 import LoadingSpinner from "../components/LoadingSpinner";
 import {
   fetchChapterContent,
@@ -854,6 +855,29 @@ const ChapterContentPage: React.FC = () => {
             />
           </div>
         </aside>
+      )}
+
+      {/* "Ask the book" in the right margin on wide screens; a button and a
+          bottom sheet on narrow ones. */}
+      {novelName && (
+        <>
+          <aside
+            className={`fixed right-0 top-44 z-30 hidden w-[calc((100vw-680px)/2)] justify-start pl-8 pr-6 xl:flex ${
+              showAudioPlayer ? "bottom-52" : "bottom-6"
+            }`}
+          >
+            <div className="flex h-full w-full max-w-[360px] flex-col">
+              <AskPanel novelName={decodeURIComponent(novelName)} />
+            </div>
+          </aside>
+          <div className="xl:hidden">
+            <AskPanel
+              novelName={decodeURIComponent(novelName)}
+              variant="sheet"
+              buttonClassName={showAudioPlayer ? "bottom-52" : "bottom-6"}
+            />
+          </div>
+        </>
       )}
 
       {/* Chapter Content */}

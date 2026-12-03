@@ -143,6 +143,8 @@ const ChapterContent: React.FC<ChapterContentProps> = ({
               key={index}
               {...paragraphProps(index, `Paragraph ${index + 1}`)}
               className={`paragraph-item relative -mx-4 mb-6 cursor-pointer rounded-lg px-4 py-1 outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-lamp-primary/50 ${
+                paragraph.italic ? "italic " : ""
+              }${
                 active
                   ? "bg-lamp-primary/[0.06] text-lamp-text"
                   : "text-lamp-text/80 hover:bg-white/[0.03] hover:text-lamp-text"

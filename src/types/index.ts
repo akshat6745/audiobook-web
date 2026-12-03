@@ -29,6 +29,8 @@ export interface PaginatedChapters {
 
 export interface ChapterContent {
   content: string[];
+  /** Indexes into `content` of wholly italic paragraphs (letters, epigraphs). */
+  italic?: number[];
   chapterNumber?: number;
   chapterTitle?: string;
   timestamp?: string;
@@ -96,6 +98,8 @@ export interface DualVoiceTtsRequest {
 export interface Paragraph {
   text: string;
   index?: number;
+  /** Printed in italics in the book (a letter, epigraph or journal). */
+  italic?: boolean;
 }
 
 export interface EnhancedParagraph {

@@ -109,10 +109,12 @@ const ChapterContentPage: React.FC = () => {
       setChapterContent(content);
 
       // Convert content array to paragraph objects
+      const italic = new Set(content.italic ?? []);
       const paragraphObjects: Paragraph[] = content.content
         .map((text, index) => ({
           text: text.trim(),
           index,
+          italic: italic.has(index),
         }))
         .filter((p) => p.text.length > 0); // Filter out empty paragraphs
 

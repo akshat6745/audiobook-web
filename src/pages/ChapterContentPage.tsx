@@ -9,7 +9,9 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import ChapterContent from "../components/ChapterContent";
 import AudioPlayer from "../components/AudioPlayer";
 import RecapCard, { useRecap } from "../components/RecapCard";
-import AskPanel from "../components/AskPanel";
+import StoryPanel from "../components/StoryPanel";
+import { useCast } from "../components/CastPanel";
+import { useAiFeature } from "../services/aiFeatures";
 import LoadingSpinner from "../components/LoadingSpinner";
 import {
   fetchChapterContent,
@@ -511,6 +513,17 @@ const ChapterContentPage: React.FC = () => {
     currentChapterNumber
   );
 
+  // The right-hand companion: "Ask the book" and "Characters so far". The
+  // cast reloads once the recap confirms the server has this chapter saved.
+  const askOn = useAiFeature("ask");
+  const recapOn = useAiFeature("recap");
+  const cast = useCast(
+    novelName ? decodeURIComponent(novelName) : undefined,
+    recap.recap?.currentChapter ?? currentChapterNumber,
+    recapOn
+  );
+  const sideOn = askOn || !!cast;
+
   const startPlayback = () => {
     // Resume at the restored paragraph; otherwise start from the
     // chapter title if it exists, else the first paragraph.
@@ -623,8 +636,8 @@ const ChapterContentPage: React.FC = () => {
       <div className="fixed top-20 left-0 right-0 z-40 px-4">
         <div className="max-w-6xl mx-auto">
           <div className="glass-dark rounded-2xl border border-slate-700/50 shadow-glow-lg p-4 animate-fade-in-down">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex w-full min-w-0 items-center gap-4 sm:w-auto sm:flex-1">
                 <button
                   onClick={handleBackToChapters}
                   className="p-3 glass rounded-xl hover:bg-primary-500/20 text-slate-400 hover:text-white transition-all duration-300 focus-ring"
@@ -678,7 +691,7 @@ const ChapterContentPage: React.FC = () => {
               </div>
 
               {/* Chapter Navigation */}
-              <div className="flex items-center gap-3">
+              <div className="flex shrink-0 items-center justify-end gap-2 lg:gap-3">
                 <button
                   onClick={handlePreviousChapter}
                   disabled={currentChapterNumber <= 1}
@@ -698,12 +711,12 @@ const ChapterContentPage: React.FC = () => {
                         d="M15 19l-7-7 7-7"
                       />
                     </svg>
-                    <span className="hidden sm:inline">Previous</span>
+                    <span className="hidden lg:inline">Previous</span>
                   </span>
                 </button>
 
                 <div className="flex items-center gap-2 px-3 py-2 glass rounded-lg border border-primary-500/30">
-                  <span className="text-sm font-medium text-primary-300 whitespace-nowrap">
+                  <span className="hidden text-sm font-medium text-primary-300 whitespace-nowrap lg:inline">
                     Ch.
                   </span>
                   <input
@@ -711,7 +724,7 @@ const ChapterContentPage: React.FC = () => {
                     value={chapterInputValue}
                     onChange={(e) => handleChapterInputChange(e.target.value)}
                     onKeyPress={handleChapterInputKeyPress}
-                    className="w-16 bg-transparent text-sm font-medium text-primary-300 border-none outline-none focus:text-white text-center"
+                    className="w-12 lg:w-16 bg-transparent text-sm font-medium text-primary-300 border-none outline-none focus:text-white text-center"
                     min="1"
                   />
                   <button
@@ -752,7 +765,7 @@ const ChapterContentPage: React.FC = () => {
                   }
                 >
                   <span className="flex items-center space-x-2">
-                    <span className="hidden sm:inline">
+                    <span className="hidden lg:inline">
                       {isLastChapter &&
                       lastChapterNumber === currentChapterNumber
                         ? "Final Chapter"
@@ -803,7 +816,7 @@ const ChapterContentPage: React.FC = () => {
                         />
                       </svg>
                     )}
-                    <span className="hidden sm:inline">Download</span>
+                    <span className="hidden lg:inline">Download</span>
                   </span>
                 </button>
               </div>
@@ -848,7 +861,7 @@ const ChapterContentPage: React.FC = () => {
             showAudioPlayer ? "bottom-52" : "bottom-6"
           }`}
         >
-          <div className="flex max-h-full w-full max-w-[340px] flex-col">
+          <div className="flex max-h-full w-full max-w-[340px] flex-col 2xl:max-w-[420px]">
             <RecapCard
               state={recap}
               variant="panel"
@@ -859,22 +872,25 @@ const ChapterContentPage: React.FC = () => {
         </aside>
       )}
 
-      {/* "Ask the book" in the right margin on wide screens; a button and a
-          bottom sheet on narrow ones. */}
-      {novelName && (
+      {/* The companion in the right margin: a fixed 360px column on laptops
+          (the text shifts left to make room), the whole margin on wide
+          screens; a button and a bottom sheet on narrow ones. */}
+      {novelName && sideOn && (
         <>
           <aside
-            className={`fixed right-0 top-44 z-30 hidden w-[calc((100vw-680px)/2)] justify-start pl-8 pr-6 xl:flex ${
+            className={`fixed right-0 top-44 z-30 hidden w-[360px] justify-start pl-2 pr-6 lg:flex xl:w-[calc((100vw-680px)/2)] xl:pl-8 ${
               showAudioPlayer ? "bottom-52" : "bottom-6"
             }`}
           >
-            <div className="flex h-full w-full max-w-[360px] flex-col">
-              <AskPanel novelName={decodeURIComponent(novelName)} />
+            <div className="flex h-full w-full max-w-[400px] flex-col 2xl:max-w-[460px]">
+              <StoryPanel novelName={decodeURIComponent(novelName)} askOn={askOn} cast={cast} />
             </div>
           </aside>
-          <div className="xl:hidden">
-            <AskPanel
+          <div className="lg:hidden">
+            <StoryPanel
               novelName={decodeURIComponent(novelName)}
+              askOn={askOn}
+              cast={cast}
               variant="sheet"
               buttonClassName={showAudioPlayer ? "bottom-52" : "bottom-6"}
             />
@@ -884,7 +900,7 @@ const ChapterContentPage: React.FC = () => {
 
       {/* Chapter Content */}
       <div
-        className={`pt-40 ${showAudioPlayer ? "pb-48" : "pb-8"}`}
+        className={`pt-56 sm:pt-40 ${showAudioPlayer ? "pb-48" : "pb-8"} ${sideOn ? "lg:pr-[360px] xl:pr-0" : ""}`}
         ref={contentContainerRef}
       >
         {recap.recap && (
@@ -939,7 +955,7 @@ const ChapterContentPage: React.FC = () => {
 
       {/* Show Audio Player Button */}
       {!showAudioPlayer && paragraphs.length > 0 && (
-        <div className="px-4 pb-8">
+        <div className={`px-4 pb-8 ${sideOn ? "lg:pr-[376px] xl:pr-4" : ""}`}>
           <button
             onClick={startPlayback}
             className="mx-auto block w-full max-w-[680px] rounded-full bg-lamp-primary p-4 font-semibold text-lamp-onPrimary transition-transform hover:scale-[1.01] active:scale-[0.99]"

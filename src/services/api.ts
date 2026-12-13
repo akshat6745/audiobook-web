@@ -274,6 +274,33 @@ export const fetchRecap = async (novel: string): Promise<Recap | null> => {
   }
 };
 
+export interface CastMember {
+  name: string;
+  role: string;
+  aliases: string[];
+  /** What the story has said about them before the reader's chapter. */
+  facts: string[];
+  /** Chapters they appear in so far. */
+  appearances: number;
+  firstChapter?: number | null;
+  firstChapterLabel?: string | null;
+}
+
+/**
+ * Characters met before the reader's current chapter (server-limited, so
+ * spoiler-safe), most present first. null when nothing is known yet (204)
+ * or the feature is off (404).
+ */
+export const fetchCast = async (novel: string): Promise<CastMember[] | null> => {
+  try {
+    const response = await api.get("/ai/cast", { params: { novel } });
+    const list = response.data?.characters;
+    return response.status === 200 && Array.isArray(list) && list.length ? list : null;
+  } catch {
+    return null;
+  }
+};
+
 export interface AskTurn {
   question: string;
   answer: string;

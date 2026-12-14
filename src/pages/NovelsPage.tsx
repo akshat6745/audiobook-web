@@ -1,6 +1,13 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { fetchNovels, fetchAllUserProgress, getNovelIdentifier } from "../services/api";
+import {
+  AiAnalysisEntry,
+  fetchAiAnalysis,
+  fetchAllUserProgress,
+  fetchNovels,
+  getNovelIdentifier,
+} from "../services/api";
+import AnalysisBadge from "../components/AnalysisBadge";
 import { getCurrentUsername } from "../utils/config";
 import { Novel, ReadingProgress } from "../types";
 import LoadingSpinner from "../components/LoadingSpinner";
@@ -27,6 +34,7 @@ const NovelsPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [showUpload, setShowUpload] = useState(false);
   const [frontIndex, setFrontIndex] = useState(0);
+  const [analysis, setAnalysis] = useState<Record<string, AiAnalysisEntry>>({});
   const username = getCurrentUsername();
   const navigate = useNavigate();
 
@@ -113,6 +121,8 @@ const NovelsPage: React.FC = () => {
 
   useEffect(() => {
     loadNovels();
+    // Analysis status is extra: the library shows without it.
+    fetchAiAnalysis().then(setAnalysis);
   }, []);
 
   const handleUploadSuccess = (uploadedNovel: any) => {
@@ -399,6 +409,12 @@ const NovelsPage: React.FC = () => {
                     <p className="mt-0.5 text-xs text-lamp-muted line-clamp-1">
                       {novel.author ?? `${novel.chapterCount ?? "?"} chapters`}
                     </p>
+                    {Object.keys(analysis).length > 0 && (
+                      <AnalysisBadge
+                        entry={analysis[novel.id ?? ""] ?? analysis[id]}
+                        chapterCount={novel.chapterCount}
+                      />
+                    )}
                   </article>
                 );
               })}

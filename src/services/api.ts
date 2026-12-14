@@ -237,6 +237,21 @@ export const fetchAiFeatures = async (): Promise<string[]> => {
   }
 };
 
+export interface AiAnalysisEntry {
+  analysed: number; // chapters with stored analysis
+  active: number; // chapters being analysed right now
+}
+
+/** Analysis progress per book id; empty when AI is off or the call fails. */
+export const fetchAiAnalysis = async (): Promise<Record<string, AiAnalysisEntry>> => {
+  try {
+    const response = await api.get("/ai/analysis");
+    return response.data?.novels ?? {};
+  } catch {
+    return {};
+  }
+};
+
 export interface RecapChapter {
   chapterNumber: number;
   title?: string | null;

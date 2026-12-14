@@ -329,18 +329,26 @@ export interface AskAnswer {
   /** The book's own names for those chapters ("Chapter 3", "Prologue"). */
   chapterLabels?: string[];
   position: { chapter: number; paragraph: number };
+  /** True when this answer could use the whole book, not just the story so far. */
+  spoilers?: boolean;
 }
 
 /**
  * Ask the book. The server answers only from the story before the reader's
- * saved position. Errors carry the server's message (quota, model offline).
+ * saved position, unless `spoilers` is on (the reader's explicit choice).
+ * Errors carry the server's message (quota, model offline).
  */
 export const askBook = async (
   novel: string,
   question: string,
-  history: AskTurn[] = []
+  history: AskTurn[] = [],
+  spoilers = false
 ): Promise<AskAnswer> => {
-  const response = await api.post("/ai/ask", { novel, question, history }, { timeout: 120_000 });
+  const response = await api.post(
+    "/ai/ask",
+    { novel, question, history, spoilers },
+    { timeout: 120_000 }
+  );
   return response.data;
 };
 

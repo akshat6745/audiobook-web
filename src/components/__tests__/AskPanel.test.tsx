@@ -33,14 +33,41 @@ test("asks, shows the answer with its chapters, and sends history on follow-ups"
   fireEvent.click(screen.getByText("Ask"));
   expect(await screen.findByText("Kelsier is a thief.")).toBeInTheDocument();
   expect(screen.getByText("Based on chapters 3 and 5")).toBeInTheDocument();
-  expect(mocked.askBook).toHaveBeenCalledWith("the-final-empire", "Who is Kelsier?", []);
+  expect(mocked.askBook).toHaveBeenCalledWith("the-final-empire", "Who is Kelsier?", [], false);
 
   fireEvent.change(input, { target: { value: "Where was he before?" } });
   fireEvent.click(screen.getByText("Ask"));
   expect(await screen.findByText("He escaped the Pits.")).toBeInTheDocument();
   expect(mocked.askBook).toHaveBeenLastCalledWith("the-final-empire", "Where was he before?", [
     { question: "Who is Kelsier?", answer: "Kelsier is a thief." },
-  ]);
+  ], false);
+});
+
+test("spoilers toggle: sent with the question, marked on the answer, never leaked as history", async () => {
+  mocked.fetchAiFeatures.mockResolvedValue(["ask"]);
+  const pos = { chapter: 10, paragraph: 0 };
+  mocked.askBook
+    .mockResolvedValueOnce({ answer: "He dies at the end.", source: "model", chapters: [38], position: pos, spoilers: true })
+    .mockResolvedValueOnce({ answer: "He leads the crew.", source: "model", chapters: [9], position: pos });
+  render(<AskPanel novelName="the-final-empire" />);
+  const toggle = await screen.findByRole("switch", { name: "Allow spoilers" });
+  expect(toggle).not.toBeChecked();
+  expect(screen.getByText("Knows only what you've heard. No spoilers.")).toBeInTheDocument();
+
+  fireEvent.click(toggle);
+  expect(screen.getByText("Spoilers on: answers can reveal what happens later.")).toBeInTheDocument();
+  const input = screen.getByLabelText("Your question");
+  fireEvent.change(input, { target: { value: "When does Kelsier die?" } });
+  fireEvent.click(screen.getByText("Ask"));
+  expect(await screen.findByText("He dies at the end.")).toBeInTheDocument();
+  expect(mocked.askBook).toHaveBeenCalledWith("the-final-empire", "When does Kelsier die?", [], true);
+  expect(screen.getByText("Spoilers")).toBeInTheDocument();
+
+  fireEvent.click(toggle);  // off again: the spoiler answer isn't sent back
+  fireEvent.change(input, { target: { value: "What is he doing now?" } });
+  fireEvent.click(screen.getByText("Ask"));
+  expect(await screen.findByText("He leads the crew.")).toBeInTheDocument();
+  expect(mocked.askBook).toHaveBeenLastCalledWith("the-final-empire", "What is he doing now?", [], false);
 });
 
 test("shows the server's reason when it can't answer", async () => {

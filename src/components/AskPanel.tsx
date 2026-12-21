@@ -135,7 +135,7 @@ const AskPanel: React.FC<AskPanelProps> = ({ novelName, variant = "panel", butto
       </p>
       <p className="mt-3 text-xs text-lamp-muted">
         {allowance.freeLeft !== null
-          ? "You've used your free questions. Asking is part of Pro, coming soon. Stay tuned!"
+          ? "You've used today's free questions. More tomorrow, or ask as much as you like with Pro, coming soon. Stay tuned!"
           : "Part of Pro, coming soon. Stay tuned!"}
       </p>
       {variant === "sheet" && (
@@ -167,7 +167,7 @@ const AskPanel: React.FC<AskPanelProps> = ({ novelName, variant = "panel", butto
           </p>
           {freeLeft !== null && (
             <p className="mt-0.5 text-xs text-lamp-muted">
-              {freeLeft === 1 ? "1 free question left" : `${freeLeft} free questions left`}
+              {freeLeft === 1 ? "1 free question left today" : `${freeLeft} free questions left today`}
             </p>
           )}
           <label className="mt-2 inline-flex cursor-pointer items-center gap-2 text-xs text-lamp-text/85">

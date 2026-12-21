@@ -231,7 +231,7 @@ export interface AiStatus {
   features: string[]; // AI features the server has switched on
   plan: "free" | "pro";
   askDailyLimit: number | null; // questions a day on this plan; 0 = Ask is Pro-only; null = old server
-  freeAsksLeft?: number | null; // free accounts: free questions left in all; null on Pro or an old server
+  freeAsksLeft?: number | null; // free accounts: free questions left today; null on Pro or an old server
 }
 
 /** What the server offers this account; no features when AI is off (or the call fails). */

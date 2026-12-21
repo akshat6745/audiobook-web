@@ -28,7 +28,7 @@ export const useAiFeature = (feature: string): boolean => {
 
 export interface AskAllowance {
   needsPro: boolean; // no questions left on this plan: Ask is shown as a Pro feature
-  freeLeft: number | null; // free accounts: free questions left; null on Pro
+  freeLeft: number | null; // free accounts: free questions left today; null on Pro
 }
 
 /** This account's questions: Pro-only plans and spent free questions both need Pro. */

@@ -93,26 +93,26 @@ test("a Pro-only plan shows Ask as a Pro feature, with no question box", async (
   expect(mocked.askBook).not.toHaveBeenCalled();
 });
 
-test("free accounts see their free questions left, then Pro once they run out", async () => {
+test("free accounts see today's free questions left, then Pro once they run out", async () => {
   mocked.fetchAiStatus.mockResolvedValue({ features: ["ask"], plan: "free", askDailyLimit: 10, freeAsksLeft: 2 });
   mocked.askBook
     .mockResolvedValueOnce({ answer: "Kelsier is a thief.", source: "model", chapters: [7],
                              position: { chapter: 10, paragraph: 13 } })
     .mockRejectedValueOnce(Object.assign(new Error("You've used your 2 free questions."), { status: 402 }));
   render(<AskPanel novelName="book" />);
-  expect(await screen.findByText("2 free questions left")).toBeInTheDocument();
+  expect(await screen.findByText("2 free questions left today")).toBeInTheDocument();
   const box = screen.getByLabelText("Your question");
   fireEvent.change(box, { target: { value: "Who is Kelsier?" } });
   fireEvent.submit(box.closest("form")!);
-  expect(await screen.findByText("1 free question left")).toBeInTheDocument();
+  expect(await screen.findByText("1 free question left today")).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Your question"), { target: { value: "Who is Vin?" } });
   fireEvent.submit(screen.getByLabelText("Your question").closest("form")!);
-  expect(await screen.findByText(/used your free questions.*Stay tuned!/)).toBeInTheDocument();
+  expect(await screen.findByText(/used today's free questions.*Stay tuned!/)).toBeInTheDocument();
   expect(screen.queryByLabelText("Your question")).not.toBeInTheDocument();
 });
 
 test("free accounts with no free questions left see Pro straight away", async () => {
   mocked.fetchAiStatus.mockResolvedValue({ features: ["ask"], plan: "free", askDailyLimit: 10, freeAsksLeft: 0 });
   render(<AskPanel novelName="book" />);
-  expect(await screen.findByText(/used your free questions.*Stay tuned!/)).toBeInTheDocument();
+  expect(await screen.findByText(/used today's free questions.*Stay tuned!/)).toBeInTheDocument();
 });

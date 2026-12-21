@@ -10,7 +10,7 @@ import {
 import AnalysisBadge from "../components/AnalysisBadge";
 import { getCurrentUsername } from "../utils/config";
 import { Novel, ReadingProgress } from "../types";
-import LoadingSpinner from "../components/LoadingSpinner";
+import PageSkeleton from "../components/PageSkeleton";
 import EpubUpload from "../components/EpubUpload";
 import BookCover from "../effects/BookCover";
 import CylinderCarousel from "../effects/CylinderCarousel";
@@ -137,15 +137,7 @@ const NovelsPage: React.FC = () => {
   };
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-lamp-bg">
-        <LoadingSpinner
-          size="xl"
-          message="Loading your library..."
-          variant="wave"
-        />
-      </div>
-    );
+    return <PageSkeleton variant="library" />;
   }
 
   if (error) {
@@ -218,10 +210,10 @@ const NovelsPage: React.FC = () => {
     hour < 5 ? "Late night" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
   return (
-    <div className="min-h-screen bg-lamp-bg px-5 pb-24 pt-28 text-lamp-text sm:px-8">
+    <div className="min-h-screen bg-lamp-bg px-5 pb-24 pt-28 text-lamp-text sm:px-8 short:pt-20">
       <div className="mx-auto max-w-6xl">
         {/* Header */}
-        <header className="mb-14 flex flex-wrap items-end justify-between gap-6">
+        <header className="mb-14 flex flex-wrap items-end justify-between gap-6 short:mb-6">
           <div>
             <p className="mb-3 text-[11px] font-semibold tracking-[0.18em] text-lamp-muted">
               {greeting.toUpperCase()}
@@ -229,11 +221,11 @@ const NovelsPage: React.FC = () => {
             </p>
             <LiquidReveal
               as="h1"
-              className="font-serif text-6xl font-semibold leading-none tracking-tight sm:text-8xl"
+              className="font-serif text-6xl font-semibold leading-none tracking-tight sm:text-8xl short:sm:text-7xl"
             >
               Library
             </LiquidReveal>
-            <p className="mt-4 text-lamp-muted">
+            <p className="mt-4 text-lamp-muted short:mt-2">
               {novels.length} book{novels.length !== 1 ? "s" : ""}
               {inProgress.length > 0 && ` · ${inProgress.length} in progress`}
             </p>
@@ -251,7 +243,7 @@ const NovelsPage: React.FC = () => {
           <section className="mb-20" aria-labelledby="continue-heading">
             <h2
               id="continue-heading"
-              className="mb-6 text-[11px] font-semibold tracking-[0.18em] text-lamp-muted"
+              className="mb-6 text-[11px] font-semibold tracking-[0.18em] text-lamp-muted short:mb-2"
             >
               CONTINUE LISTENING
             </h2>
@@ -277,12 +269,12 @@ const NovelsPage: React.FC = () => {
               }
             />
             {frontNovel && frontEntry && (
-              <div className="mx-auto mt-6 max-w-md text-center" aria-live="polite">
+              <div className="mx-auto mt-6 max-w-md text-center short:mt-3" aria-live="polite">
                 <h3 className="font-serif text-2xl font-semibold">{frontNovel.title}</h3>
                 {frontNovel.author && (
                   <p className="mt-1 text-sm text-lamp-muted">{frontNovel.author}</p>
                 )}
-                <p className="mt-3 text-sm text-lamp-muted">
+                <p className="mt-3 text-sm text-lamp-muted short:mt-1">
                   Chapter {frontEntry.lastChapterRead}
                   {frontNovel.chapterCount ? ` of ${frontNovel.chapterCount}` : ""}
                 </p>
@@ -298,7 +290,7 @@ const NovelsPage: React.FC = () => {
                 ) : null}
                 <button
                   onClick={() => openChapter(frontEntry.novelName, frontEntry.lastChapterRead)}
-                  className="mt-5 inline-flex items-center gap-2 rounded-full bg-lamp-primary px-6 py-3 font-semibold text-lamp-onPrimary transition-transform hover:scale-[1.03] active:scale-[0.98]"
+                  className="mt-5 inline-flex items-center gap-2 rounded-full bg-lamp-primary px-6 py-3 short:mt-3 font-semibold text-lamp-onPrimary transition-transform hover:scale-[1.03] active:scale-[0.98]"
                 >
                   <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
                     <path d="M8 5v14l11-7z" />

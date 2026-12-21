@@ -8,7 +8,7 @@ import { progressSync } from "../services/progressSync";
 import RecapCard, { useRecap } from "../components/RecapCard";
 import { getCurrentUsername, parseNovelName } from "../utils/config";
 import { Chapter, PaginatedChapters } from "../types";
-import LoadingSpinner from "../components/LoadingSpinner";
+import PageSkeleton from "../components/PageSkeleton";
 import ChapterList from "../components/ChapterList";
 
 const ChaptersPage: React.FC = () => {
@@ -155,17 +155,7 @@ const ChaptersPage: React.FC = () => {
   }
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-lamp-bg flex items-center justify-center pt-24">
-        <div className="text-center">
-          <LoadingSpinner
-            size="xl"
-            message="Loading chapters..."
-            variant="wave"
-          />
-        </div>
-      </div>
-    );
+    return <PageSkeleton variant="chapters" />;
   }
 
   if (error) {

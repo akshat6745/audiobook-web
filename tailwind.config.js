@@ -6,6 +6,10 @@ module.exports = {
   darkMode: 'class',
   theme: {
     extend: {
+      screens: {
+        // Laptop-height windows: keep the first screen (e.g. Continue listening) above the fold.
+        short: { raw: '(max-height: 920px)' },
+      },
       colors: {
         // "Lamplight" — shared with the mobile app (lib/theme/app_theme.dart).
         lamp: {

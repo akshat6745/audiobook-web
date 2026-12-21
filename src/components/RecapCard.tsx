@@ -177,7 +177,7 @@ const RecapCard: React.FC<RecapCardProps> = ({
       </button>
       {open && (
         <div className={`border-t border-lamp-outline px-5 pb-5 pt-4 ${panel ? "min-h-0 overflow-y-auto" : ""}`}>
-          <ol className="space-y-4">
+          <ol className={`space-y-4 ${panel ? "" : "max-h-[34vh] overflow-y-auto pb-4 pr-2 short:max-h-[20vh] [mask-image:linear-gradient(to_bottom,black_80%,transparent)]"}`}>
             {recap.chapters.map((c) => (
               <li key={c.chapterNumber}>
                 <p className="text-[11px] font-semibold tracking-[0.12em] text-lamp-muted">

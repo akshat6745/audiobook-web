@@ -12,7 +12,7 @@ import RecapCard, { useRecap } from "../components/RecapCard";
 import StoryPanel from "../components/StoryPanel";
 import { useCast } from "../components/CastPanel";
 import { useAiFeature } from "../services/aiFeatures";
-import LoadingSpinner from "../components/LoadingSpinner";
+import PageSkeleton from "../components/PageSkeleton";
 import {
   fetchChapterContent,
   fetchChapters,
@@ -538,17 +538,7 @@ const ChapterContentPage: React.FC = () => {
   };
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-lamp-bg flex items-center justify-center pt-24">
-        <div className="text-center">
-          <LoadingSpinner
-            size="xl"
-            message="Loading chapter content..."
-            variant="wave"
-          />
-        </div>
-      </div>
-    );
+    return <PageSkeleton variant="reader" />;
   }
 
   if (error) {

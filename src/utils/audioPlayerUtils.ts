@@ -10,6 +10,7 @@ export const initializeEnhancedParagraphs = (
   return paragraphs.map((paragraph, index) => ({
     paragraphNumber: index + 1,
     text: paragraph.text,
+    sourceIndex: paragraph.index,
     isLoading: false,
     audioData: null,
     audioBlob: null,
@@ -43,6 +44,7 @@ export const initializeEnhancedParagraphsWithChapter = (
     enhancedParagraphs.push({
       paragraphNumber: startIndex + index + 1,
       text: paragraph.text,
+      sourceIndex: paragraph.index,
       isLoading: false,
       audioData: null,
       audioBlob: null,

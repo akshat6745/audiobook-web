@@ -110,4 +110,6 @@ export interface EnhancedParagraph {
   audioBlob: Blob | null; // Store the actual blob data
   errors: string | null;
   audioUrl?: string; // Optional URL for the audio blob
+  /** The line's index in the chapter as the API returns it (saved audio file `<i>.opus`). */
+  sourceIndex?: number;
 }

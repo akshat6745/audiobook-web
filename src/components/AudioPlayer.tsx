@@ -18,6 +18,7 @@ import {
   updateParagraphInList,
   getParagraphsToLoad,
 } from "../utils/audioPlayerUtils";
+import { hasSavedChapter, fetchSavedParagraph } from "../services/savedAudio";
 import {
   SkipPrevious,
   PlayArrow,
@@ -49,6 +50,11 @@ interface AudioPlayerProps {
   novelName?: string; // Novel name for Media Session metadata
   /** 0–1 through the current paragraph's audio (drives the reader's ink). */
   onProgress?: (fraction: number) => void;
+  /** Novel slug and the chapter's lines as the API returns them: when the
+   * chapter has complete saved full-cast audio in R2, that is played instead
+   * of live TTS. */
+  novelSlug?: string;
+  chapterLines?: string[];
 }
 
 const AudioPlayer: React.FC<AudioPlayerProps> = ({
@@ -68,6 +74,8 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   lastChapterNumber,
   novelName,
   onProgress,
+  novelSlug,
+  chapterLines,
 }) => {
   const onProgressRef = useRef(onProgress);
   onProgressRef.current = onProgress;
@@ -84,6 +92,25 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const [isExpanded, setIsExpanded] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  // Saved full-cast audio for this chapter: checked before any paragraph
+  // loads, so live TTS never runs for a chapter that has it.
+  const [saved, setSaved] = useState<"checking" | "yes" | "no">(
+    novelSlug && chapterLines ? "checking" : "no",
+  );
+  useEffect(() => {
+    if (!novelSlug || !chapterLines || !currentChapterNumber) {
+      setSaved("no");
+      return;
+    }
+    let live = true;
+    setSaved("checking");
+    hasSavedChapter(novelSlug, currentChapterNumber, chapterLines).then(
+      (ok) => live && setSaved(ok ? "yes" : "no"),
+    );
+    return () => {
+      live = false;
+    };
+  }, [novelSlug, currentChapterNumber, chapterLines]);
   const loadingRef = useRef<Set<number>>(new Set()); // Track which paragraphs are currently loading
 
   const enhancedParagraphsRef = useRef(enhancedParagraphs);
@@ -128,6 +155,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   // Aggressive audio preloading for seamless paragraph changes
   const preloadAudioRange = useCallback(
     async (centerIndex: number) => {
+      if (saved === "checking") return;
       const paragraphsToLoad = getParagraphsToLoad(
         enhancedParagraphsRef.current,
         centerIndex,
@@ -149,11 +177,28 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         updateParagraph(index, { isLoading: true, errors: null });
 
         try {
-          const result = await generateAudioForParagraph(
-            currentParagraph,
-            selectedVoice,
-            dialogueVoice,
-          );
+          const stored =
+            saved === "yes" && novelSlug && currentChapterNumber
+              ? await fetchSavedParagraph(
+                  novelSlug,
+                  currentChapterNumber,
+                  currentParagraph.paragraphNumber === 0
+                    ? "title"
+                    : String(currentParagraph.sourceIndex ?? -1),
+                )
+              : null;
+          const result = stored
+            ? {
+                success: true,
+                audioBlob: stored,
+                audioUrl: URL.createObjectURL(stored),
+                error: undefined,
+              }
+            : await generateAudioForParagraph(
+                currentParagraph,
+                selectedVoice,
+                dialogueVoice,
+              );
 
           if (result.success && result.audioBlob && result.audioUrl) {
             updateParagraph(index, {
@@ -179,7 +224,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         }
       }
     },
-    [selectedVoice, dialogueVoice, updateParagraph],
+    [selectedVoice, dialogueVoice, updateParagraph, saved, novelSlug, currentChapterNumber],
   );
 
   // Preload audio for current paragraph and adjacent ones
@@ -735,6 +780,11 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
             </div>
             <p className="mt-0.5 truncate text-xs text-lamp-muted">
               {novelName ? `${parseNovelName(novelName)} · ` : ""}
+              {saved === "yes" && (
+                <span className="mr-1.5 rounded-full bg-lamp-primary/15 px-1.5 py-px text-[10px] font-semibold tracking-wide text-lamp-primary">
+                  FULL CAST
+                </span>
+              )}
               {position <= 0 ? "Title" : `¶ ${position} of ${total}`}
               {duration > 0 &&
                 ` · ${formatTime(currentTime)} / ${formatTime(duration)}`}
@@ -835,7 +885,13 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         )}
 
         {/* Voices */}
-        {isExpanded && (
+        {isExpanded && saved === "yes" && (
+          <p className="border-t border-lamp-outline px-5 py-4 text-sm text-lamp-muted">
+            This chapter plays the studio&apos;s full-cast recording: a
+            narrator plus a voice for each character.
+          </p>
+        )}
+        {isExpanded && saved !== "yes" && (
           <div className="grid grid-cols-1 gap-3 border-t border-lamp-outline px-5 py-4 sm:grid-cols-2">
             {[
               {

@@ -949,6 +949,8 @@ const ChapterContentPage: React.FC = () => {
             currentChapterNumber={currentChapterNumber}
             lastChapterNumber={lastChapterNumber}
             novelName={novelName ? decodeURIComponent(novelName) : undefined}
+            novelSlug={novelName ? decodeURIComponent(novelName) : undefined}
+            chapterLines={chapterContent?.content}
             onProgress={setParagraphProgress}
           />
         )}

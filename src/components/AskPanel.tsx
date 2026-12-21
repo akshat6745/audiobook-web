@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { askBook, AskAnswer, generateTts } from "../services/api";
-import { useAiFeature, useAskNeedsPro } from "../services/aiFeatures";
+import { resetAiFeatures, useAiFeature, useAskAllowance } from "../services/aiFeatures";
 import { getAudioSettings } from "../utils/config";
 import { joinChapterLabels } from "../utils/chapterLabel";
 
@@ -36,7 +36,12 @@ interface AskPanelProps {
  */
 const AskPanel: React.FC<AskPanelProps> = ({ novelName, variant = "panel", buttonClassName = "" }) => {
   const enabled = useAiFeature("ask");
-  const needsPro = useAskNeedsPro();
+  const allowance = useAskAllowance();
+  // Free questions used in this visit; a 402 means none are left.
+  const [usedHere, setUsedHere] = useState(0);
+  const [outOfFree, setOutOfFree] = useState(false);
+  const freeLeft = allowance.freeLeft === null ? null : Math.max(allowance.freeLeft - usedHere, 0);
+  const needsPro = allowance.needsPro || outOfFree;
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -83,7 +88,14 @@ const AskPanel: React.FC<AskPanelProps> = ({ novelName, variant = "panel", butto
     try {
       const reply = await askBook(novelName, q, history, spoilers);
       setTurns((ts) => ts.map((t, i) => (i === ts.length - 1 ? { ...t, reply } : t)));
+      if (reply.source === "model") setUsedHere((n) => n + 1);
     } catch (e) {
+      if ((e as { status?: number }).status === 402) {
+        setTurns((ts) => ts.slice(0, -1));
+        setOutOfFree(true);
+        resetAiFeatures(); // the next page load re-reads the allowance
+        return;
+      }
       const error = e instanceof Error ? e.message : "Couldn't get an answer.";
       setTurns((ts) => ts.map((t, i) => (i === ts.length - 1 ? { ...t, error } : t)));
     } finally {
@@ -121,7 +133,11 @@ const AskPanel: React.FC<AskPanelProps> = ({ novelName, variant = "panel", butto
         Who is this character? What happened while I was away? Answers come only from what you've
         already heard, with no spoilers unless you ask for them.
       </p>
-      <p className="mt-3 text-xs text-lamp-muted">Part of Pro. Pro isn't on sale yet.</p>
+      <p className="mt-3 text-xs text-lamp-muted">
+        {allowance.freeLeft !== null
+          ? "You've used your free questions. Asking is part of Pro, coming soon. Stay tuned!"
+          : "Part of Pro, coming soon. Stay tuned!"}
+      </p>
       {variant === "sheet" && (
         <button
           onClick={() => setOpen(false)}
@@ -149,6 +165,11 @@ const AskPanel: React.FC<AskPanelProps> = ({ novelName, variant = "panel", butto
               ? "Spoilers on: answers can reveal what happens later."
               : "Knows only what you've heard. No spoilers."}
           </p>
+          {freeLeft !== null && (
+            <p className="mt-0.5 text-xs text-lamp-muted">
+              {freeLeft === 1 ? "1 free question left" : `${freeLeft} free questions left`}
+            </p>
+          )}
           <label className="mt-2 inline-flex cursor-pointer items-center gap-2 text-xs text-lamp-text/85">
             <input
               type="checkbox"

@@ -26,15 +26,23 @@ export const useAiFeature = (feature: string): boolean => {
   return on;
 };
 
-/** True when Ask is on but this account's plan has no questions (Pro-only). */
-export const useAskNeedsPro = (): boolean => {
-  const [needs, setNeeds] = useState(false);
+export interface AskAllowance {
+  needsPro: boolean; // no questions left on this plan: Ask is shown as a Pro feature
+  freeLeft: number | null; // free accounts: free questions left; null on Pro
+}
+
+/** This account's questions: Pro-only plans and spent free questions both need Pro. */
+export const useAskAllowance = (): AskAllowance => {
+  const [allowance, setAllowance] = useState<AskAllowance>({ needsPro: false, freeLeft: null });
   useEffect(() => {
     let live = true;
-    aiStatus().then((s) => live && setNeeds(s.askDailyLimit === 0));
+    aiStatus().then((s) => {
+      const freeLeft = s.plan === "pro" || s.askDailyLimit === 0 ? null : s.freeAsksLeft ?? null;
+      live && setAllowance({ needsPro: s.askDailyLimit === 0 || freeLeft === 0, freeLeft });
+    });
     return () => {
       live = false;
     };
   }, []);
-  return needs;
+  return allowance;
 };

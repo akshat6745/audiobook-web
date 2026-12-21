@@ -231,6 +231,7 @@ export interface AiStatus {
   features: string[]; // AI features the server has switched on
   plan: "free" | "pro";
   askDailyLimit: number | null; // questions a day on this plan; 0 = Ask is Pro-only; null = old server
+  freeAsksLeft?: number | null; // free accounts: free questions left in all; null on Pro or an old server
 }
 
 /** What the server offers this account; no features when AI is off (or the call fails). */
@@ -241,9 +242,10 @@ export const fetchAiStatus = async (): Promise<AiStatus> => {
       features: data?.features ?? [],
       plan: data?.plan === "pro" ? "pro" : "free",
       askDailyLimit: typeof data?.ask_daily_limit === "number" ? data.ask_daily_limit : null,
+      freeAsksLeft: typeof data?.free_asks_left === "number" ? data.free_asks_left : null,
     };
   } catch {
-    return { features: [], plan: "free", askDailyLimit: null };
+    return { features: [], plan: "free", askDailyLimit: null, freeAsksLeft: null };
   }
 };
 
@@ -377,7 +379,8 @@ api.interceptors.response.use(
       }
     }
     if (error.response?.data?.detail) {
-      throw new Error(error.response.data.detail);
+      // Keep the status: callers tell "needs Pro" (402) from other failures.
+      throw Object.assign(new Error(error.response.data.detail), { status: error.response.status });
     }
     throw error;
   }

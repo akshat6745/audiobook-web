@@ -227,13 +227,23 @@ export const fetchUserProgressForNovel = async (
 
 // ── AI features (backend docs: AI_FEATURES_PLAN.md) ──────────────────────────
 
-/** Which AI features the server has switched on; [] when none (or old server). */
-export const fetchAiFeatures = async (): Promise<string[]> => {
+export interface AiStatus {
+  features: string[]; // AI features the server has switched on
+  plan: "free" | "pro";
+  askDailyLimit: number | null; // questions a day on this plan; 0 = Ask is Pro-only; null = old server
+}
+
+/** What the server offers this account; no features when AI is off (or the call fails). */
+export const fetchAiStatus = async (): Promise<AiStatus> => {
   try {
-    const response = await api.get("/ai/status");
-    return response.data?.features ?? [];
+    const { data } = await api.get("/ai/status");
+    return {
+      features: data?.features ?? [],
+      plan: data?.plan === "pro" ? "pro" : "free",
+      askDailyLimit: typeof data?.ask_daily_limit === "number" ? data.ask_daily_limit : null,
+    };
   } catch {
-    return [];
+    return { features: [], plan: "free", askDailyLimit: null };
   }
 };
 

@@ -5,7 +5,7 @@ import RecapCard, { recapScript, resetAiFeatures, useRecap } from "../RecapCard"
 import * as api from "../../services/api";
 
 jest.mock("../../services/api", () => ({
-  fetchAiFeatures: jest.fn(),
+  fetchAiStatus: jest.fn(),
   fetchRecap: jest.fn(),
   generateTts: jest.fn(),
 }));
@@ -33,7 +33,7 @@ beforeEach(() => {
 });
 
 test("shows the chapters before the current one and continues", async () => {
-  mocked.fetchAiFeatures.mockResolvedValue(["recap"]);
+  mocked.fetchAiStatus.mockResolvedValue({ features: ["recap"], plan: "pro", askDailyLimit: 10 });
   mocked.fetchRecap.mockResolvedValue(RECAP);
   const onContinue = jest.fn();
   render(<Harness chapter={12} onContinue={onContinue} />);
@@ -45,7 +45,7 @@ test("shows the chapters before the current one and continues", async () => {
 });
 
 test("a recap for another chapter is not shown", async () => {
-  mocked.fetchAiFeatures.mockResolvedValue(["recap"]);
+  mocked.fetchAiStatus.mockResolvedValue({ features: ["recap"], plan: "pro", askDailyLimit: 10 });
   mocked.fetchRecap.mockResolvedValue(RECAP);
   jest.useFakeTimers();
   const { container } = render(<Harness chapter={5} onContinue={() => {}} />);
@@ -55,9 +55,9 @@ test("a recap for another chapter is not shown", async () => {
 });
 
 test("renders nothing when recap is off", async () => {
-  mocked.fetchAiFeatures.mockResolvedValue([]);
+  mocked.fetchAiStatus.mockResolvedValue({ features: [], plan: "pro", askDailyLimit: 10 });
   const { container } = render(<Harness onContinue={() => {}} />);
-  await waitFor(() => expect(mocked.fetchAiFeatures).toHaveBeenCalled());
+  await waitFor(() => expect(mocked.fetchAiStatus).toHaveBeenCalled());
   expect(mocked.fetchRecap).not.toHaveBeenCalled();
   expect(container).toBeEmptyDOMElement();
 });
@@ -69,7 +69,7 @@ test("narration script reads each chapter's title and summary", () => {
 });
 
 test("shows what has happened so far in the current chapter", async () => {
-  mocked.fetchAiFeatures.mockResolvedValue(["recap"]);
+  mocked.fetchAiStatus.mockResolvedValue({ features: ["recap"], plan: "pro", askDailyLimit: 10 });
   mocked.fetchRecap.mockResolvedValue({
     ...RECAP,
     soFar: { chapterNumber: 12, title: "Bridge Four", paragraphIndex: 40,
@@ -82,7 +82,7 @@ test("shows what has happened so far in the current chapter", async () => {
 });
 
 test("uses the book's numbering, not the app's position", async () => {
-  mocked.fetchAiFeatures.mockResolvedValue(["recap"]);
+  mocked.fetchAiStatus.mockResolvedValue({ features: ["recap"], plan: "pro", askDailyLimit: 10 });
   mocked.fetchRecap.mockResolvedValue({
     novel: "fe", currentChapter: 10, chapters: [
       { chapterNumber: 7, title: "3", summary: "a" },

@@ -7,7 +7,7 @@ import * as api from "../../services/api";
 import { CastMember } from "../../services/api";
 
 jest.mock("../../services/api", () => ({
-  fetchAiFeatures: jest.fn(),
+  fetchAiStatus: jest.fn(),
   askBook: jest.fn(),
   generateTts: jest.fn(),
   fetchCast: jest.fn(),
@@ -29,7 +29,7 @@ beforeEach(() => {
   jest.resetAllMocks();
   resetAiFeatures();
   Element.prototype.scrollIntoView = jest.fn();
-  mocked.fetchAiFeatures.mockResolvedValue(["recap", "ask"]);
+  mocked.fetchAiStatus.mockResolvedValue({ features: ["recap", "ask"], plan: "pro", askDailyLimit: 10 });
 });
 
 test("switches between Ask and Characters, keeping the conversation", async () => {

@@ -6,7 +6,7 @@ import { resetAiFeatures } from "../../services/aiFeatures";
 import * as api from "../../services/api";
 
 jest.mock("../../services/api", () => ({
-  fetchAiFeatures: jest.fn(),
+  fetchAiStatus: jest.fn(),
   askBook: jest.fn(),
   generateTts: jest.fn(),
 }));
@@ -20,7 +20,7 @@ beforeEach(() => {
 });
 
 test("asks, shows the answer with its chapters, and sends history on follow-ups", async () => {
-  mocked.fetchAiFeatures.mockResolvedValue(["recap", "ask"]);
+  mocked.fetchAiStatus.mockResolvedValue({ features: ["recap", "ask"], plan: "pro", askDailyLimit: 10 });
   mocked.askBook
     .mockResolvedValueOnce({ answer: "Kelsier is a thief.", source: "model", chapters: [7, 9],
                              chapterLabels: ["Chapter 3", "Chapter 5"],
@@ -44,7 +44,7 @@ test("asks, shows the answer with its chapters, and sends history on follow-ups"
 });
 
 test("spoilers toggle: sent with the question, marked on the answer, never leaked as history", async () => {
-  mocked.fetchAiFeatures.mockResolvedValue(["ask"]);
+  mocked.fetchAiStatus.mockResolvedValue({ features: ["ask"], plan: "pro", askDailyLimit: 10 });
   const pos = { chapter: 10, paragraph: 0 };
   mocked.askBook
     .mockResolvedValueOnce({ answer: "He dies at the end.", source: "model", chapters: [38], position: pos, spoilers: true })
@@ -71,7 +71,7 @@ test("spoilers toggle: sent with the question, marked on the answer, never leake
 });
 
 test("shows the server's reason when it can't answer", async () => {
-  mocked.fetchAiFeatures.mockResolvedValue(["ask"]);
+  mocked.fetchAiStatus.mockResolvedValue({ features: ["ask"], plan: "pro", askDailyLimit: 10 });
   mocked.askBook.mockRejectedValue(new Error("The story model isn't running right now."));
   render(<AskPanel novelName="book" />);
   fireEvent.click(await screen.findByText("What just happened?"));
@@ -79,8 +79,16 @@ test("shows the server's reason when it can't answer", async () => {
 });
 
 test("hidden when the server has Ask off", async () => {
-  mocked.fetchAiFeatures.mockResolvedValue(["recap"]);
+  mocked.fetchAiStatus.mockResolvedValue({ features: ["recap"], plan: "pro", askDailyLimit: 10 });
   const { container } = render(<AskPanel novelName="book" />);
   await Promise.resolve();
   expect(container).toBeEmptyDOMElement();
+});
+
+test("free accounts see Ask as a Pro feature, with no question box", async () => {
+  mocked.fetchAiStatus.mockResolvedValue({ features: ["recap", "ask"], plan: "free", askDailyLimit: 0 });
+  render(<AskPanel novelName="book" />);
+  expect(await screen.findByText("Part of Pro. Pro isn't on sale yet.")).toBeInTheDocument();
+  expect(screen.queryByLabelText("Your question")).not.toBeInTheDocument();
+  expect(mocked.askBook).not.toHaveBeenCalled();
 });

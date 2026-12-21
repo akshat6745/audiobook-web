@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
-import { fetchAiFeatures } from "./api";
+import { AiStatus, fetchAiStatus } from "./api";
 
 // One /ai/status call per page load.
-let featuresOnce: Promise<string[]> | null = null;
+let statusOnce: Promise<AiStatus> | null = null;
 
-export const aiFeatures = () => (featuresOnce ??= fetchAiFeatures());
+export const aiStatus = () => (statusOnce ??= fetchAiStatus());
+
+export const aiFeatures = () => aiStatus().then((s) => s.features);
 
 /** Exposed for tests. */
 export const resetAiFeatures = () => {
-  featuresOnce = null;
+  statusOnce = null;
 };
 
 /** Whether the server has switched an AI feature on (false until known). */
@@ -22,4 +24,17 @@ export const useAiFeature = (feature: string): boolean => {
     };
   }, [feature]);
   return on;
+};
+
+/** True when Ask is on but this account's plan has no questions (Pro-only). */
+export const useAskNeedsPro = (): boolean => {
+  const [needs, setNeeds] = useState(false);
+  useEffect(() => {
+    let live = true;
+    aiStatus().then((s) => live && setNeeds(s.askDailyLimit === 0));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return needs;
 };

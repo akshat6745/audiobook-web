@@ -157,6 +157,11 @@ const ChapterContent: React.FC<ChapterContentProps> = ({
                 />
               )}
               {ink(paragraph.text, active)}
+              {paragraph.speaker && (
+                <span className="block font-sans text-xs not-italic leading-5 text-lamp-muted/80">
+                  {paragraph.speaker}
+                </span>
+              )}
             </p>
           );
         })}

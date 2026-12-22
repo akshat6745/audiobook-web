@@ -31,6 +31,8 @@ export interface ChapterContent {
   content: string[];
   /** Indexes into `content` of wholly italic paragraphs (letters, epigraphs). */
   italic?: number[];
+  /** Index into `content` -> who speaks there (AI analysis). None for narration. */
+  speakers?: Record<string, string>;
   chapterNumber?: number;
   chapterTitle?: string;
   timestamp?: string;
@@ -100,6 +102,8 @@ export interface Paragraph {
   index?: number;
   /** Printed in italics in the book (a letter, epigraph or journal). */
   italic?: boolean;
+  /** Who speaks in it, when known. */
+  speaker?: string;
 }
 
 export interface EnhancedParagraph {

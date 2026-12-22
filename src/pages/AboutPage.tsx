@@ -45,6 +45,10 @@ const AboutPage: React.FC = () => (
         All voices are AI-generated. Recaps, character lists and answers are written by AI too, and
         can be wrong.
       </p>
+      <p>
+        The small names under paragraphs show who is speaking. They are AI estimates, not part of
+        the book.
+      </p>
     </Section>
 
     <Section title="Your books">

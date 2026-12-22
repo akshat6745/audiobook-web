@@ -127,6 +127,7 @@ const ChapterContentPage: React.FC = () => {
           text: text.trim(),
           index,
           italic: italic.has(index),
+          speaker: content.speakers?.[index],
         }))
         .filter((p) => p.text.length > 0); // Filter out empty paragraphs
 

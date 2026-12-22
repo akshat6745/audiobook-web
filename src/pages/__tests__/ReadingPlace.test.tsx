@@ -99,3 +99,17 @@ test("Download asks for the chapter with the chosen voices, and says when it fai
   expect(asked[0].slice(0, 2)).toEqual(["book-c", 3]);
   expect(asked[0][2]).toMatch(/Neural$/);
 });
+
+test("the speaker's name is under a spoken paragraph only", async () => {
+  mockApi.fetchChapterContent = async () => ({
+    chapterNumber: 3,
+    chapterTitle: "Chapter 3",
+    // The blank paragraph is dropped on screen; names must not shift with it.
+    content: ["Rain fell.", " ", "\u201cHello,\u201d said she."],
+    speakers: { "2": "Elizabeth Bennet" },
+  });
+  open("book-d");
+  const name = await screen.findByText("Elizabeth Bennet");
+  expect(name.closest("p")).toHaveTextContent(/Hello/);
+  expect(screen.getByText("Rain fell.").closest("p")).toHaveTextContent(/^Rain fell\.$/);
+});

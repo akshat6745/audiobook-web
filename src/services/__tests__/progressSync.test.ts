@@ -155,3 +155,15 @@ test("a chapter-only write never claims another device's paragraph as ours", asy
   await flushPromises();
   expect(sync.lastAcked("wok")).toEqual({ chapter: 3, paragraph: null });
 });
+
+test("a chapter the server refuses is dropped, not retried", async () => {
+  const sync = load();
+  mockSave.mockRejectedValue(Object.assign(new Error("Chapter not found"), { status: 404 }));
+  sync.recordParagraph("wok", 999, 1);
+  await flushPromises();
+  await flushPromises();
+  expect(sync.hasPending("wok")).toBe(false);
+  jest.advanceTimersByTime(600_000);
+  await flushPromises();
+  expect(mockSave).toHaveBeenCalledTimes(1);
+});

@@ -77,6 +77,7 @@ export const clearAudioDataForVoiceChange = (
       audioData: null,
       audioBlob: null,
       audioUrl: undefined,
+      isLoading: false,
     };
   });
 };

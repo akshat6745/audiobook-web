@@ -43,78 +43,25 @@ const NovelsPage: React.FC = () => {
     try {
       setLoading(true);
 
-      try {
-        // The backend scopes the library to our access token.
-        const username = getCurrentUsername();
-        const novelsData = await fetchNovels();
+      // The backend scopes the library to our access token.
+      const username = getCurrentUsername();
+      const novelsData = await fetchNovels();
 
-        setNovels(novelsData);
-        setError(null);
+      setNovels(novelsData);
+      setError(null);
 
-        if (username) {
-          try {
-            const progressData = await fetchAllUserProgress();
-            setProgress(progressData.progress || []);
-          } catch (err) {
-            console.error("Failed to load progress:", err);
-            setProgress([]);
-          }
+      if (username) {
+        try {
+          const progressData = await fetchAllUserProgress();
+          setProgress(progressData.progress || []);
+        } catch (err) {
+          console.error("Failed to load progress:", err);
+          setProgress([]);
         }
-      } catch (apiError) {
-        // If API fails, use mock data for demo purposes
-        console.log("API not available, using mock data");
-        const mockNovels: Novel[] = [
-          {
-            id: "1",
-            slug: "the-great-adventure",
-            title: "The Great Adventure",
-            author: "John Smith",
-            chapterCount: 25,
-            source: "cloudflare_d1",
-            status: "Completed",
-            genres: ["Fantasy", "Adventure"],
-            description: "An epic journey through uncharted lands.",
-          },
-          {
-            id: "2",
-            slug: null,
-            title: "Mystery of the Lost City",
-            author: "Jane Doe",
-            chapterCount: 18,
-            source: "epub_upload",
-            status: null,
-            genres: null,
-            description: null,
-          },
-          {
-            id: "3",
-            slug: "space-chronicles",
-            title: "Space Chronicles",
-            author: "Alex Johnson",
-            chapterCount: 32,
-            source: "cloudflare_d1",
-            status: "Ongoing",
-            genres: ["Sci-Fi", "Action"],
-            description: "Adventures across the galaxy.",
-          },
-          {
-            id: "4",
-            slug: null,
-            title: "Tales from the Forest",
-            author: "Emily Brown",
-            chapterCount: 22,
-            source: "epub_upload",
-            status: null,
-            genres: null,
-            description: null,
-          },
-        ];
-        setNovels(mockNovels);
-        setError(null);
-        setProgress([]);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load novels");
+      console.error("Failed to load novels:", err);
+      setError("Couldn't load your library. Check your connection and try again.");
     } finally {
       setLoading(false);
     }

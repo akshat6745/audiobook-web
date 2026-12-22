@@ -38,7 +38,8 @@ export const retryDelayMs = (failures: number) =>
   Math.min(15_000 * 2 ** Math.max(0, failures - 1), 300_000);
 
 const isRetryable = (err: any) => {
-  const code = err?.response?.status;
+  // The API client turns a reply with a reason into an Error with `status`.
+  const code = err?.response?.status ?? err?.status;
   if (code == null) return true; // network / timeout
   return code >= 500 || code === 408 || code === 429 || code === 401;
 };

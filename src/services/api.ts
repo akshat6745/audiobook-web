@@ -113,6 +113,21 @@ export const generateTts = async (ttsRequest: TtsRequest): Promise<Blob> => {
   });
 };
 
+/** A whole chapter as one MP3. Can take minutes, so no timeout. */
+export const downloadChapterMp3 = async (
+  novelName: string,
+  chapterNumber: number,
+  voice: string,
+  dialogueVoice: string
+): Promise<Blob> => {
+  const response = await api.get("/novel-with-tts", {
+    params: { novelName, chapterNumber, voice, dialogueVoice },
+    responseType: "blob",
+  });
+  if (!response.data?.size) throw new Error("Empty chapter audio");
+  return response.data;
+};
+
 // Text-to-Speech with Dual Voices
 export const generateDualVoiceTts = async (
   ttsRequest: DualVoiceTtsRequest

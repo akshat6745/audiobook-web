@@ -1,0 +1,101 @@
+import React from "react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import "@testing-library/jest-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import NovelsPage from "../NovelsPage";
+import ChapterContentPage from "../ChapterContentPage";
+
+jest.mock("@mui/icons-material", () => new Proxy({}, { get: () => () => <span /> }));
+const mockApi: Record<string, (...args: any[]) => any> = {};
+jest.mock("../../services/api", () => {
+  const call = (name: string) => (...args: any[]) =>
+    mockApi[name] ? mockApi[name](...args) : Promise.resolve(null);
+  return new Proxy(
+    { __esModule: true },
+    {
+      get: (_t, name: string) => {
+        if (name === "__esModule") return true;
+        if (name === "API_BASE_URL") return "http://test";
+        if (name === "default") return { get: () => Promise.reject(new Error("none")) };
+        return call(name);
+      },
+    }
+  );
+});
+
+const pause = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+let places: string[];
+
+beforeEach(() => {
+  localStorage.setItem("audiobook_username", "me");
+  localStorage.setItem("audiobook_access_token", "tok");
+  Object.assign(window, {
+    scrollTo: jest.fn(),
+    matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }),
+    IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} },
+    ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
+  });
+  Element.prototype.scrollIntoView = jest.fn();
+  Object.assign(URL, { createObjectURL: jest.fn(() => "blob:x"), revokeObjectURL: jest.fn() });
+  Object.assign(HTMLMediaElement.prototype, { play: jest.fn(async () => {}), pause: jest.fn(), load: jest.fn() });
+  places = [];
+  for (const k of Object.keys(mockApi)) delete mockApi[k];
+  Object.assign(mockApi, {
+    fetchAiStatus: async () => ({ features: [], plan: "free", askDailyLimit: null }),
+    fetchAiAnalysis: async () => ({}),
+    fetchChapterContent: async (_n: string, c: number) => {
+      if (c > 10) throw new Error("Chapter not found");
+      return { chapterNumber: c, chapterTitle: `Chapter ${c}`, content: ["Para one.", `Para two of ${c}.`, "Para three."] };
+    },
+    fetchChapters: async () => ({ chapters: [{ chapterNumber: 10, chapterTitle: "x" }], total_pages: 1, current_page: 1 }),
+    saveUserProgress: async (_n: string, c: number, p?: number) => { places.push(`${c}/${p}`); return null; },
+    generateDualVoiceTts: async () => new Blob(["x"]),
+  });
+});
+
+const open = (novel: string) =>
+  render(
+    <MemoryRouter initialEntries={[`/novels/${novel}/chapters/3`]}>
+      <Routes>
+        <Route path="/novels/:novelName/chapters/:chapterNumber" element={<ChapterContentPage />} />
+      </Routes>
+    </MemoryRouter>
+  );
+
+test("a library that can't load says so and shows no books", async () => {
+  mockApi.fetchNovels = async () => { throw new Error("500"); };
+  render(<MemoryRouter><NovelsPage /></MemoryRouter>);
+  expect(await screen.findByText(/Couldn't load your library/)).toBeInTheDocument();
+  expect(document.body.textContent).not.toMatch(/The Great Adventure/);
+});
+
+test("a chapter that doesn't exist is never saved as the place", async () => {
+  open("book-a");
+  fireEvent.click(await screen.findByText("Para two of 3."));
+  await waitFor(() => expect(places).toContain("3/1"));
+  fireEvent.change(document.querySelector('input[type="number"]')!, { target: { value: "999" } });
+  fireEvent.click(screen.getByTitle("Go to chapter"));
+  await screen.findByText(/Unable to Load/);
+  await pause(200);
+  expect(places.filter((p) => !p.startsWith("3/"))).toEqual([]);
+});
+
+test("a chapter that exists is saved once it has loaded", async () => {
+  open("book-b");
+  fireEvent.click(await screen.findByText("Para two of 3."));
+  await waitFor(() => expect(places).toContain("3/1"));
+  fireEvent.change(document.querySelector('input[type="number"]')!, { target: { value: "7" } });
+  fireEvent.click(screen.getByTitle("Go to chapter"));
+  await waitFor(() => expect(places.some((p) => p.startsWith("7/"))).toBe(true));
+});
+
+test("Download asks for the chapter with the chosen voices, and says when it fails", async () => {
+  const asked: any[] = [];
+  mockApi.downloadChapterMp3 = async (...args: any[]) => { asked.push(args); throw new Error("503"); };
+  open("book-c");
+  await screen.findByText("Para two of 3.");
+  fireEvent.click(screen.getByTitle("Download Chapter as MP3"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't download this chapter");
+  expect(asked[0].slice(0, 2)).toEqual(["book-c", 3]);
+  expect(asked[0][2]).toMatch(/Neural$/);
+});

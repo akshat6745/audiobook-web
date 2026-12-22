@@ -111,7 +111,9 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
       live = false;
     };
   }, [novelSlug, currentChapterNumber, chapterLines]);
-  const loadingRef = useRef<Set<number>>(new Set()); // Track which paragraphs are currently loading
+  // Which paragraphs are loading. A new voice or chapter gets a new set, so a
+  // load that finds its set replaced knows its audio is out of date.
+  const loadingRef = useRef<Set<number>>(new Set());
 
   const enhancedParagraphsRef = useRef(enhancedParagraphs);
   useEffect(() => {
@@ -120,6 +122,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
   // Initialize enhanced paragraphs from basic paragraphs
   useEffect(() => {
+    loadingRef.current = new Set();
     if (chapterName) {
       setEnhancedParagraphs(
         initializeEnhancedParagraphsWithChapter(paragraphs, chapterName),
@@ -156,6 +159,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const preloadAudioRange = useCallback(
     async (centerIndex: number) => {
       if (saved === "checking") return;
+      const loading = loadingRef.current;
       const paragraphsToLoad = getParagraphsToLoad(
         enhancedParagraphsRef.current,
         centerIndex,
@@ -163,7 +167,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
       // Load paragraphs in priority order (current first, then next ones until MIN_CHARACTERS)
       for (const index of paragraphsToLoad) {
-        if (loadingRef.current.has(index)) {
+        if (loading.has(index)) {
           continue; // Skip if already loading
         }
 
@@ -173,7 +177,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         }
 
         // Mark as loading to prevent duplicates
-        loadingRef.current.add(index);
+        loading.add(index);
         updateParagraph(index, { isLoading: true, errors: null });
 
         try {
@@ -200,6 +204,11 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
                 dialogueVoice,
               );
 
+          if (loading !== loadingRef.current) {
+            if (result.audioUrl) URL.revokeObjectURL(result.audioUrl);
+            return;
+          }
+
           if (result.success && result.audioBlob && result.audioUrl) {
             updateParagraph(index, {
               audioData: null,
@@ -215,12 +224,13 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
             });
           }
         } catch (error) {
+          if (loading !== loadingRef.current) return;
           updateParagraph(index, {
             errors: "Failed to generate audio",
             isLoading: false,
           });
         } finally {
-          loadingRef.current.delete(index);
+          loading.delete(index);
         }
       }
     },
@@ -598,7 +608,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
     setCurrentTime(0);
     setDuration(0);
     // Clear loading tracking and audio data for all paragraphs so they regenerate with new voice
-    loadingRef.current.clear();
+    loadingRef.current = new Set();
     setEnhancedParagraphs((prev) => clearAudioDataForVoiceChange(prev));
 
     // Notify parent of settings change
@@ -621,7 +631,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
     setCurrentTime(0);
     setDuration(0);
     // Clear loading tracking and audio data for all paragraphs so they regenerate with new voice
-    loadingRef.current.clear();
+    loadingRef.current = new Set();
     setEnhancedParagraphs((prev) => clearAudioDataForVoiceChange(prev));
 
     // Notify parent of settings change

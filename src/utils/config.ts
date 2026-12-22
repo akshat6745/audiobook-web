@@ -182,8 +182,9 @@ export const getRecommendedVoicePairs = () => [
 
 // Helper function to extract chapter title from novelName - chapterTitle format
 const extractChapterTitleFromNovelFormat = (text: string): string => {
-  // Handle "novelName - chapterTitle" format
-  const dashSeparatorMatch = text.match(/^.+?\s*-\s*(.+)$/);
+  // Handle "novelName - chapterTitle" format. The spaces are what make it a
+  // separator: "The Red-Headed League" is one title.
+  const dashSeparatorMatch = text.match(/^.+?\s+-\s+(.+)$/);
   if (dashSeparatorMatch) {
     return dashSeparatorMatch[1].trim();
   }

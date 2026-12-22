@@ -5,7 +5,12 @@ import React, {
   useRef,
   useMemo,
 } from "react";
-import { useParams, useNavigate, useLocation } from "react-router-dom";
+import {
+  useParams,
+  useNavigate,
+  useLocation,
+  useNavigationType,
+} from "react-router-dom";
 import ChapterContent from "../components/ChapterContent";
 import AudioPlayer from "../components/AudioPlayer";
 import RecapCard, { useRecap } from "../components/RecapCard";
@@ -17,7 +22,7 @@ import {
   fetchChapterContent,
   fetchChapters,
   fetchUserProgressForNovel,
-  API_BASE_URL,
+  downloadChapterMp3,
 } from "../services/api";
 import {
   progressSync,
@@ -48,11 +53,15 @@ const ChapterContentPage: React.FC = () => {
   }>();
   const navigate = useNavigate();
   const location = useLocation();
+  const navigationType = useNavigationType();
   const navigationState = location.state as NavigationState;
 
   const [chapterContent, setChapterContent] =
     useState<ChapterContentType | null>(null);
   const [paragraphs, setParagraphs] = useState<Paragraph[]>([]);
+  // The chapter `paragraphs` belongs to. The address changes first, so until
+  // these match, nothing may be saved as the reader's place.
+  const [loadedChapter, setLoadedChapter] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeParagraphIndex, setActiveParagraphIndex] = useState<
@@ -60,6 +69,7 @@ const ChapterContentPage: React.FC = () => {
   >(null);
   const [showAudioPlayer, setShowAudioPlayer] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState(false);
   const [, setIsAutoScrolling] = useState(false);
   // Set when we restored the reader to the server's saved paragraph.
   const [resumedHere, setResumedHere] = useState(false);
@@ -121,6 +131,7 @@ const ChapterContentPage: React.FC = () => {
         .filter((p) => p.text.length > 0); // Filter out empty paragraphs
 
       setParagraphs(paragraphObjects);
+      setLoadedChapter(currentChapterNumber);
     } catch (err) {
       console.error("Error loading chapter content:", err);
       setError(
@@ -138,7 +149,12 @@ const ChapterContentPage: React.FC = () => {
       return;
     }
 
+    // Browser Back/Forward: the old chapter's paragraph means nothing here.
+    if (navigationType === "POP") {
+      setActiveParagraphIndex((index) => (index === null ? null : 0));
+    }
     loadChapterContent();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [novelName, chapterNumber, loadChapterContent]);
 
   // Fetch last chapter number if not provided (coming from Novels page)
@@ -206,6 +222,7 @@ const ChapterContentPage: React.FC = () => {
     if (!username || !novelKey || !chapterContent || paragraphs.length === 0) {
       return;
     }
+    if (loadedChapter !== currentChapterNumber) return;
     let cancelled = false;
     setResumedHere(false);
     setMovedElsewhere(null);
@@ -233,12 +250,13 @@ const ChapterContentPage: React.FC = () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [username, novelKey, currentChapterNumber, chapterContent, paragraphs]);
+  }, [username, novelKey, currentChapterNumber, loadedChapter, chapterContent, paragraphs]);
 
   // While listening, every paragraph change is the new bookmark.
   useEffect(() => {
     if (!username || !novelKey || !showAudioPlayer) return;
     if (activeParagraphIndex === null || paragraphs.length === 0) return;
+    if (loadedChapter !== currentChapterNumber) return;
     progressSync.recordParagraph(
       novelKey,
       currentChapterNumber,
@@ -250,6 +268,7 @@ const ChapterContentPage: React.FC = () => {
     showAudioPlayer,
     activeParagraphIndex,
     currentChapterNumber,
+    loadedChapter,
     paragraphs,
     toBackendIndex,
   ]);
@@ -469,22 +488,14 @@ const ChapterContentPage: React.FC = () => {
     }
 
     setIsDownloading(true);
+    setDownloadError(false);
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/novel-with-tts?novelName=${encodeURIComponent(novelName)}&chapterNumber=${currentChapterNumber}&voice=${encodeURIComponent(DEFAULT_NARRATOR_VOICE)}&dialogueVoice=${encodeURIComponent(DEFAULT_DIALOGUE_VOICE)}`,
-        {
-          method: "GET",
-          headers: {
-            Accept: "audio/mp3",
-          },
-        }
+      const blob = await downloadChapterMp3(
+        novelKey,
+        currentChapterNumber,
+        audioSettings.narratorVoice,
+        audioSettings.dialogueVoice
       );
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -495,7 +506,7 @@ const ChapterContentPage: React.FC = () => {
       window.URL.revokeObjectURL(url);
     } catch (error) {
       console.error("Failed to download chapter:", error);
-      // You could add a toast notification here
+      setDownloadError(true);
     } finally {
       setIsDownloading(false);
     }
@@ -814,6 +825,21 @@ const ChapterContentPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {downloadError && (
+        <div
+          role="alert"
+          className="fixed top-24 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-full bg-dark-900/95 border border-white/10 px-4 py-2 text-sm shadow-lg"
+        >
+          <span>Couldn't download this chapter. Please try again.</span>
+          <button
+            onClick={() => setDownloadError(false)}
+            className="font-semibold text-primary-300 hover:text-primary-200"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {movedElsewhere && (
         <div className="fixed top-24 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-full bg-dark-900/95 border border-white/10 px-4 py-2 text-sm shadow-lg">

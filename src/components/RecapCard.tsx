@@ -4,6 +4,7 @@ import { aiFeatures } from "../services/aiFeatures";
 import { parseServerTime } from "../services/progressSync";
 import { getAudioSettings } from "../utils/config";
 import { chapterLabel } from "../utils/chapterLabel";
+import { speechParts } from "../utils/speechParts";
 
 export { resetAiFeatures } from "../services/aiFeatures";
 
@@ -28,6 +29,9 @@ const sinceText = (raw?: string | null): string | null => {
   return days === 1 ? "yesterday" : `${days} days ago`;
 };
 
+/** Parts of the narration prepared beyond the one playing. */
+const PARTS_AHEAD = 2;
+
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -41,11 +45,15 @@ export const useRecap = (novelName: string | undefined, forChapter?: number) => 
   const [audio, setAudio] = useState<"idle" | "loading" | "playing">("idle");
   const [error, setError] = useState<string | null>(null);
   const player = useRef<HTMLAudioElement | null>(null);
+  // Changes on every stop, so parts still being voiced for an earlier listen are dropped.
+  const run = useRef(0);
 
   const stop = () => {
+    run.current++;
     const a = player.current;
     if (a) {
       a.onended = null;
+      a.onerror = null;
       a.pause();
       URL.revokeObjectURL(a.src);
       player.current = null;
@@ -78,22 +86,53 @@ export const useRecap = (novelName: string | undefined, forChapter?: number) => 
   /** Narrate the recap; `then` runs when it finishes playing. */
   const listen = async (then?: () => void) => {
     if (!recap) return;
+    stop();
     setError(null);
     setAudio("loading");
-    try {
-      const blob = await generateTts({ text: recapScript(recap), voice: getAudioSettings().voice });
-      const a = new Audio(URL.createObjectURL(blob));
-      player.current = a;
-      a.onended = () => {
-        stop();
-        then?.();
-      };
-      await a.play();
-      setAudio("playing");
-    } catch {
+    const id = run.current;
+    const voice = getAudioSettings().voice;
+    const parts = speechParts(recapScript(recap));
+    const voiced: Promise<Blob>[] = [];
+    const voicePart = (i: number) => {
+      if (i < parts.length && !voiced[i]) {
+        const once = () => generateTts({ text: parts[i], voice });
+        voiced[i] = once().catch(once); // one retry
+        voiced[i].catch(() => {}); // reported when its turn comes
+      }
+      return voiced[i];
+    };
+    // One element for all parts: browsers let it go on after the first click.
+    const a = new Audio();
+    player.current = a;
+    const fail = () => {
+      if (run.current !== id) return;
       stop();
       setError("Couldn't play the recap. You can still read it here.");
-    }
+    };
+    const playPart = async (i: number) => {
+      try {
+        const first = voicePart(i);
+        for (let n = 1; n <= PARTS_AHEAD; n++) voicePart(i + n);
+        const blob = await first;
+        if (run.current !== id) return;
+        if (a.src) URL.revokeObjectURL(a.src);
+        a.onended = () => {
+          if (i + 1 < parts.length) {
+            playPart(i + 1);
+          } else {
+            stop();
+            then?.();
+          }
+        };
+        a.onerror = fail;
+        a.src = URL.createObjectURL(blob);
+        await a.play();
+        if (run.current === id) setAudio("playing");
+      } catch {
+        fail();
+      }
+    };
+    await playPart(0);
   };
 
   return { recap, audio, error, listen, stop };

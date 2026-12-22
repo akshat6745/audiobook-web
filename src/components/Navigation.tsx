@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { getCurrentUsername, clearUserSession } from "../utils/config";
 import { forgetGoogleSelection } from "../services/googleIdentity";
+import FeedbackButton from "./FeedbackButton";
 import LinkGoogleAccount from "./LinkGoogleAccount";
 
 const Navigation: React.FC = () => {
@@ -45,6 +46,8 @@ const Navigation: React.FC = () => {
         </Link>
 
         {username && (
+          <div className="flex items-center gap-3">
+          <FeedbackButton />
           <div className="relative">
             <button
               onClick={() => setMenuOpen((o) => !o)}
@@ -79,6 +82,7 @@ const Navigation: React.FC = () => {
                 </div>
               </>
             )}
+          </div>
           </div>
         )}
       </div>

@@ -41,6 +41,17 @@ export const getNovelIdentifier = (novel: Novel): string => {
 };
 
 
+export type FeedbackKind = "bug" | "idea" | "other";
+
+/** Send the owner a message; `page` is the path it was written on. */
+export const sendFeedback = async (
+  kind: FeedbackKind,
+  message: string,
+  page: string
+): Promise<void> => {
+  await api.post("/user/feedback", { kind, message, page: page.slice(0, 300) });
+};
+
 // Health check
 export const checkHealth = async (): Promise<{ status: string }> => {
   const response = await api.get("/health");

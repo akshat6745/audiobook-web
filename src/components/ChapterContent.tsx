@@ -17,6 +17,8 @@ interface ChapterContentProps {
   novelName?: string;
   /** 0–1 through the narration of the active paragraph (drives the ink). */
   activeProgress?: number;
+  /** Names of who speaks, under the paragraphs. */
+  showSpeakers?: boolean;
 }
 
 const ChapterContent: React.FC<ChapterContentProps> = ({
@@ -30,6 +32,7 @@ const ChapterContent: React.FC<ChapterContentProps> = ({
   lastChapterNumber = null,
   novelName,
   activeProgress,
+  showSpeakers = true,
 }) => {
   const inkOn = useFx("inkReveal");
   const parsedChapterTitle = useMemo(
@@ -157,7 +160,7 @@ const ChapterContent: React.FC<ChapterContentProps> = ({
                 />
               )}
               {ink(paragraph.text, active)}
-              {paragraph.speaker && (
+              {showSpeakers && paragraph.speaker && (
                 <span className="block font-sans text-xs not-italic leading-5 text-lamp-muted/80">
                   {paragraph.speaker}
                 </span>

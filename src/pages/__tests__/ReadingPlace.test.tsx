@@ -112,4 +112,13 @@ test("the speaker's name is under a spoken paragraph only", async () => {
   const name = await screen.findByText("Elizabeth Bennet");
   expect(name.closest("p")).toHaveTextContent(/Hello/);
   expect(screen.getByText("Rain fell.").closest("p")).toHaveTextContent(/^Rain fell\.$/);
+
+  fireEvent.click(screen.getByRole("button", { name: "Speaker names" }));
+  expect(screen.getByText(/someone in disguise/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("switch", { name: "Speaker names" }));
+  expect(screen.queryByText("Elizabeth Bennet")).toBeNull();
+  expect(screen.getByText(/Hello/)).toBeInTheDocument();
+  expect(localStorage.getItem("audiobook_speaker_names")).toBe("off");
+  fireEvent.click(screen.getByRole("switch", { name: "Speaker names" }));
+  expect(screen.getByText("Elizabeth Bennet")).toBeInTheDocument();
 });

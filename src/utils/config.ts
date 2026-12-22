@@ -36,6 +36,7 @@ export const STORAGE_KEYS = {
   ACCESS_TOKEN: "audiobook_access_token",
   AUDIO_SETTINGS: "audiobook_audio_settings",
   READING_PROGRESS: "audiobook_reading_progress",
+  SPEAKER_NAMES: "audiobook_speaker_names",
 };
 
 // Session management.
@@ -116,6 +117,23 @@ export const setAudioSettings = (settings: AudioSettings): void => {
     localStorage.setItem(STORAGE_KEYS.AUDIO_SETTINGS, JSON.stringify(settings));
   } catch (error) {
     console.error("Error setting audio settings:", error);
+  }
+};
+
+/** The names under spoken paragraphs: on unless this browser turned them off. */
+export const getSpeakerNamesOn = (): boolean => {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.SPEAKER_NAMES) !== "off";
+  } catch {
+    return true;
+  }
+};
+
+export const setSpeakerNamesOn = (on: boolean): void => {
+  try {
+    localStorage.setItem(STORAGE_KEYS.SPEAKER_NAMES, on ? "on" : "off");
+  } catch {
+    // Storage is blocked: the choice lasts until the page is reloaded.
   }
 };
 

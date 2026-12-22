@@ -47,7 +47,7 @@ const AboutPage: React.FC = () => (
       </p>
       <p>
         The small names under paragraphs show who is speaking. They are AI estimates, not part of
-        the book.
+        the book, and you can turn them off at the top of a chapter.
       </p>
     </Section>
 

@@ -13,6 +13,7 @@ import {
 } from "react-router-dom";
 import ChapterContent from "../components/ChapterContent";
 import AudioPlayer from "../components/AudioPlayer";
+import SpeakerNamesMenu from "../components/SpeakerNamesMenu";
 import RecapCard, { useRecap } from "../components/RecapCard";
 import StoryPanel from "../components/StoryPanel";
 import { useCast } from "../components/CastPanel";
@@ -33,6 +34,8 @@ import {
 import { ChapterContent as ChapterContentType, Paragraph } from "../types";
 import {
   getCurrentUsername,
+  getSpeakerNamesOn,
+  setSpeakerNamesOn,
   parseChapterTitle,
   parseNovelName,
   DEFAULT_NARRATOR_VOICE,
@@ -69,6 +72,7 @@ const ChapterContentPage: React.FC = () => {
   >(null);
   const [showAudioPlayer, setShowAudioPlayer] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [speakerNames, setSpeakerNames] = useState(getSpeakerNamesOn);
   const [downloadError, setDownloadError] = useState(false);
   const [, setIsAutoScrolling] = useState(false);
   // Set when we restored the reader to the server's saved paragraph.
@@ -693,15 +697,15 @@ const ChapterContentPage: React.FC = () => {
               </div>
 
               {/* Chapter Navigation */}
-              <div className="flex shrink-0 items-center justify-end gap-2 lg:gap-3">
+              <div className="flex shrink-0 items-center justify-end gap-1.5 sm:gap-2 lg:gap-3">
                 <button
                   onClick={handlePreviousChapter}
                   disabled={currentChapterNumber <= 1}
-                  className="btn-modern px-4 py-2 glass border border-slate-600 text-slate-300 hover:text-white hover:border-primary-500/50 rounded-lg font-medium transition-all duration-300 focus-ring disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="btn-modern px-2 sm:px-4 py-2 glass border border-slate-600 text-slate-300 hover:text-white hover:border-primary-500/50 rounded-lg font-medium transition-all duration-300 focus-ring disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <span className="flex items-center space-x-2">
                     <svg
-                      className="w-4 h-4"
+                      className="w-4 h-4 shrink-0"
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
@@ -717,7 +721,7 @@ const ChapterContentPage: React.FC = () => {
                   </span>
                 </button>
 
-                <div className="flex items-center gap-2 px-3 py-2 glass rounded-lg border border-primary-500/30">
+                <div className="flex items-center gap-2 px-2 sm:px-3 py-2 glass rounded-lg border border-primary-500/30">
                   <span className="hidden text-sm font-medium text-primary-300 whitespace-nowrap lg:inline">
                     Ch.
                   </span>
@@ -735,7 +739,7 @@ const ChapterContentPage: React.FC = () => {
                     title="Go to chapter"
                   >
                     <svg
-                      className="w-3 h-3"
+                      className="w-3 h-3 shrink-0"
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
@@ -755,7 +759,7 @@ const ChapterContentPage: React.FC = () => {
                   disabled={
                     isLastChapter && lastChapterNumber === currentChapterNumber
                   }
-                  className={`btn-modern px-4 py-2 glass border rounded-lg font-medium transition-all duration-300 focus-ring ${
+                  className={`btn-modern px-2 sm:px-4 py-2 glass border rounded-lg font-medium transition-all duration-300 focus-ring ${
                     isLastChapter && lastChapterNumber === currentChapterNumber
                       ? "border-amber-500/50 text-amber-300 opacity-60 cursor-not-allowed"
                       : "border-slate-600 text-slate-300 hover:text-white hover:border-primary-500/50"
@@ -774,7 +778,7 @@ const ChapterContentPage: React.FC = () => {
                         : "Next"}
                     </span>
                     <svg
-                      className="w-4 h-4"
+                      className="w-4 h-4 shrink-0"
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
@@ -794,10 +798,20 @@ const ChapterContentPage: React.FC = () => {
                   </span>
                 </button>
 
+                {paragraphs.some((p) => p.speaker) && (
+                  <SpeakerNamesMenu
+                    on={speakerNames}
+                    onChange={(on) => {
+                      setSpeakerNames(on);
+                      setSpeakerNamesOn(on);
+                    }}
+                  />
+                )}
+
                 <button
                   onClick={handleDownloadChapter}
                   disabled={isDownloading}
-                  className="btn-modern px-4 py-2 border border-lamp-outline text-lamp-text hover:border-lamp-primary/60 rounded-lg font-medium transition-all duration-300 focus-ring disabled:opacity-50 disabled:cursor-not-allowed shadow-lg hover:shadow-xl"
+                  className="btn-modern px-2 sm:px-4 py-2 border border-lamp-outline text-lamp-text hover:border-lamp-primary/60 rounded-lg font-medium transition-all duration-300 focus-ring disabled:opacity-50 disabled:cursor-not-allowed shadow-lg hover:shadow-xl"
                   title="Download Chapter as MP3"
                 >
                   <span className="flex items-center space-x-2">
@@ -805,7 +819,7 @@ const ChapterContentPage: React.FC = () => {
                       <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent"></div>
                     ) : (
                       <svg
-                        className="w-4 h-4"
+                        className="w-4 h-4 shrink-0"
                         fill="none"
                         stroke="currentColor"
                         viewBox="0 0 24 24"
@@ -942,6 +956,7 @@ const ChapterContentPage: React.FC = () => {
           lastChapterNumber={lastChapterNumber}
           novelName={novelName ? decodeURIComponent(novelName) : undefined}
           activeProgress={showAudioPlayer ? paragraphProgress : undefined}
+          showSpeakers={speakerNames}
         />
       </div>
 

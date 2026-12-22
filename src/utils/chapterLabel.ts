@@ -5,7 +5,8 @@
 export const chapterLabel = (number: number, title?: string | null): string => {
   const t = (title ?? "").trim();
   if (!t) return `Chapter ${number}`;
-  return /^\d+$/.test(t) ? `Chapter ${t}` : t;
+  // A bare number ("7", "III.") reads as a chapter.
+  return /^(\d+|[IVXLC]+\.?)$/.test(t) ? `Chapter ${t.replace(".", "")}` : t;
 };
 
 /** "Chapters 3, 5 and 6" when all are numbered chapters, else "Prologue, Chapter 1 and Chapter 2". */

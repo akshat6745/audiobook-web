@@ -228,7 +228,7 @@ const AskPanel: React.FC<AskPanelProps> = ({ novelName, variant = "panel", butto
                   <span>{sourceNote(t.reply)}</span>
                   <button
                     onClick={() => (speaking === i ? stopAudio() : speak(i, t.reply!.answer))}
-                    className="hover:text-lamp-primary"
+                    className="shrink-0 whitespace-nowrap hover:text-lamp-primary"
                     aria-label={speaking === i ? "Stop reading" : "Read aloud"}
                   >
                     {speaking === i ? "■ Stop" : "▶ Listen"}

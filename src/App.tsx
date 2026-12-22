@@ -64,6 +64,8 @@ const App: React.FC = () => {
               }
             />
             <Route path="/" element={<Navigate to="/novels" />} />
+            {/* A mistyped or old link opens the library instead of a blank page. */}
+            <Route path="*" element={<Navigate to="/novels" replace />} />
           </Routes>
         </div>
       </div>

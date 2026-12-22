@@ -9,6 +9,7 @@ import LoginPage from "./pages/LoginPage";
 import NovelsPage from "./pages/NovelsPage";
 import ChaptersPage from "./pages/ChaptersPage";
 import ChapterContentPage from "./pages/ChapterContentPage";
+import AboutPage from "./pages/AboutPage";
 import Navigation from "./components/Navigation";
 import { getCurrentUsername } from "./utils/config";
 import "./styles/globals.css";
@@ -34,6 +35,7 @@ const App: React.FC = () => {
         <div className="relative">
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/about" element={<AboutPage />} />
             <Route
               path="/novels"
               element={

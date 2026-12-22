@@ -4,6 +4,7 @@ import { googleSignIn, loginUser, registerUser } from "../services/api";
 import { getCurrentUsername, setSession } from "../utils/config";
 import LoadingSpinner from "../components/LoadingSpinner";
 import GoogleButton from "../components/GoogleButton";
+import SiteFooter from "../components/SiteFooter";
 
 const LoginPage: React.FC = () => {
   const [isLogin, setIsLogin] = useState(true);
@@ -102,7 +103,7 @@ const LoginPage: React.FC = () => {
             </svg>
           </div>
           <h2 className="text-4xl font-bold text-gradient mb-3">
-            {isLogin ? "Welcome Back" : "Join AudioLibrary"}
+            {isLogin ? "Welcome Back" : "Join Speaking Books"}
           </h2>
           <p className="text-lg text-slate-400">
             {isLogin
@@ -299,7 +300,7 @@ const LoginPage: React.FC = () => {
                 />
               </svg>
             </div>
-            <p className="text-xs text-slate-300 font-medium">Free Forever</p>
+            <p className="text-xs text-slate-300 font-medium">Free During Beta</p>
           </div>
           <div className="glass-dark p-4 rounded-xl border border-slate-700/30 text-center">
             <div className="w-8 h-8 bg-gradient-to-br from-accent-400 to-accent-600 rounded-lg mx-auto mb-2 flex items-center justify-center">
@@ -322,6 +323,7 @@ const LoginPage: React.FC = () => {
             </p>
           </div>
         </div>
+        <SiteFooter />
       </div>
     </div>
   );

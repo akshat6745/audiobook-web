@@ -888,7 +888,8 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         {isExpanded && saved === "yes" && (
           <p className="border-t border-lamp-outline px-5 py-4 text-sm text-lamp-muted">
             This chapter plays the studio&apos;s full-cast recording: a
-            narrator plus a voice for each character.
+            narrator plus a voice for each character. In beta on selected titles,
+            and planned for Pro. The voices are AI-generated.
           </p>
         )}
         {isExpanded && saved !== "yes" && (
@@ -942,6 +943,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
             ))}
             <p className="text-xs text-lamp-muted sm:col-span-2">
               Changing a voice regenerates the audio from this paragraph on.
+              These are standard AI voices. Full-cast voices are in beta on selected titles.
             </p>
           </div>
         )}

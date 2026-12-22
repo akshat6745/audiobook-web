@@ -266,6 +266,7 @@ const AskPanel: React.FC<AskPanelProps> = ({ novelName, variant = "panel", butto
           Ask
         </button>
       </form>
+      <p className="px-5 pb-3 text-[11px] text-lamp-muted">Answers are written by AI and can be wrong.</p>
     </section>
   );
 

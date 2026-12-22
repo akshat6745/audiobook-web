@@ -2,6 +2,9 @@ import React, { useState } from "react";
 import { uploadEpub } from "../services/api";
 import LoadingSpinner from "./LoadingSpinner";
 
+// The server's own limit (MAX_EPUB_MB).
+const MAX_MB = 60;
+
 interface EpubUploadProps {
   onClose: () => void;
   onSuccess: (novel: any) => void;
@@ -17,6 +20,11 @@ const EpubUpload: React.FC<EpubUploadProps> = ({ onClose, onSuccess }) => {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0];
     if (selectedFile) {
+      if (selectedFile.size > MAX_MB * 1024 * 1024) {
+        setError(`This EPUB is too large. The limit is ${MAX_MB} MB.`);
+        setFile(null);
+        return;
+      }
       if (selectedFile.name.toLowerCase().endsWith(".epub")) {
         setFile(selectedFile);
         setError(null);
@@ -61,16 +69,20 @@ const EpubUpload: React.FC<EpubUploadProps> = ({ onClose, onSuccess }) => {
 
         <div className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-300 mb-2">
+            <label htmlFor="epub-file" className="block text-sm font-medium text-gray-300 mb-2">
               Select EPUB File
             </label>
             <input
+              id="epub-file"
               type="file"
               accept=".epub"
               onChange={handleFileChange}
               className="block w-full text-sm text-gray-300 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-primary-600 file:text-white hover:file:bg-primary-700 file:cursor-pointer cursor-pointer"
               disabled={loading}
             />
+            <p className="mt-3 text-xs text-gray-400">
+              Only upload books you have the right to use. They stay private to your account.
+            </p>
           </div>
 
           {file && (

@@ -94,10 +94,12 @@ export const fetchChapterContent = async (
 
 // Text-to-Speech
 export const generateTts = async (ttsRequest: TtsRequest): Promise<Blob> => {
-  const response = await api.post("/tts", ttsRequest, {
-    responseType: "blob",
+  // The server has only the dual-voice route: one voice is the same voice twice.
+  return generateDualVoiceTts({
+    text: ttsRequest.text,
+    paragraphVoice: ttsRequest.voice,
+    dialogueVoice: ttsRequest.voice,
   });
-  return response.data;
 };
 
 // Text-to-Speech with Dual Voices

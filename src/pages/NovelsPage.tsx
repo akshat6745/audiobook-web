@@ -12,6 +12,7 @@ import { getCurrentUsername } from "../utils/config";
 import { Novel, ReadingProgress } from "../types";
 import PageSkeleton from "../components/PageSkeleton";
 import EpubUpload from "../components/EpubUpload";
+import SiteFooter from "../components/SiteFooter";
 import BookCover from "../effects/BookCover";
 import CylinderCarousel from "../effects/CylinderCarousel";
 import FlipCard from "../effects/FlipCard";
@@ -413,6 +414,7 @@ const NovelsPage: React.FC = () => {
             </div>
           )}
         </section>
+        <SiteFooter />
       </div>
     </div>
   );

@@ -91,7 +91,7 @@ const StoryPanel: React.FC<StoryPanelProps> = ({
         </button>
       )}
       {open && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center">
+        <div className="fixed inset-0 z-[60] flex items-end justify-center">
           <div className="absolute inset-0 bg-black/60" onClick={() => setOpen(false)} />
           <div className="relative flex h-[75vh] w-full max-w-lg flex-col p-3">{body}</div>
         </div>

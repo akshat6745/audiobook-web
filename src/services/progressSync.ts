@@ -11,7 +11,7 @@ export interface Position {
   paragraph: number | null;
 }
 
-interface Pending {
+export interface Unsaved {
   pos: Position;
   /** False when only the chapter is known: the server then keeps its stored
    * paragraph for the same chapter instead of being overwritten. */
@@ -54,7 +54,11 @@ const isRetryable = (err: any) => {
  * Nothing is stored in localStorage.
  */
 class ProgressSync {
-  private pending = new Map<string, Pending>();
+  /** Waiting for its turn to be sent. */
+  private pending = new Map<string, Unsaved>();
+  /** The newest recorded place until the server has answered for it: covers
+   * the time a write is on its way and no longer in `pending`. */
+  private latest = new Map<string, Unsaved>();
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private lastSentAt = new Map<string, number>();
   private chain = new Map<string, Promise<void>>();
@@ -70,6 +74,11 @@ class ProgressSync {
     return this.pending.has(novel);
   }
 
+  /** The newest place from this tab that the server hasn't confirmed. */
+  unsaved(novel: string): Unsaved | undefined {
+    return this.latest.get(novel);
+  }
+
   /** Listening/reading at an exact paragraph. */
   recordParagraph(novel: string, chapter: number, paragraph: number) {
     this.record(novel, { chapter, paragraph }, true);
@@ -77,7 +86,7 @@ class ProgressSync {
 
   /** Opened a chapter with no paragraph known yet. */
   recordChapter(novel: string, chapter: number) {
-    const p = this.pending.get(novel);
+    const p = this.latest.get(novel);
     if (p && p.pos.chapter === chapter && p.sendParagraph) return; // keep it
     this.record(novel, { chapter, paragraph: null }, false);
   }
@@ -85,7 +94,9 @@ class ProgressSync {
   private record(novel: string, pos: Position, sendParagraph: boolean) {
     const prevChapter =
       this.pending.get(novel)?.pos.chapter ?? this.acked.get(novel)?.chapter;
-    this.pending.set(novel, { pos, sendParagraph, recordedAt: Date.now() });
+    const item = { pos, sendParagraph, recordedAt: Date.now() };
+    this.pending.set(novel, item);
+    this.latest.set(novel, item);
 
     const last = this.lastSentAt.get(novel);
     const due = last == null || Date.now() - last >= WRITE_INTERVAL_MS;
@@ -104,10 +115,17 @@ class ProgressSync {
   /**
    * The server reports [server] (stamped [serverTime]). If another device
    * wrote after our queued position was recorded, drop ours. Returns true
-   * when the server's value should be shown.
+   * when the server's value should be shown. [before] is what was unsaved when
+   * the request started: it may have been saved since, after the server
+   * answered with the older place.
    */
-  reconcile(novel: string, server: Position, serverTime: number | null): boolean {
-    const p = this.pending.get(novel);
+  reconcile(
+    novel: string,
+    server: Position,
+    serverTime: number | null,
+    before?: Unsaved
+  ): boolean {
+    const p = this.latest.get(novel) ?? before;
     if (!p) return true;
     if (serverTime != null && serverTime > p.recordedAt) {
       this.clearPending(novel);
@@ -121,7 +139,24 @@ class ProgressSync {
     if (t) clearTimeout(t);
     this.timers.delete(novel);
     this.pending.delete(novel);
+    this.latest.delete(novel);
     this.failures.delete(novel);
+  }
+
+  /** The server answered for [item]. */
+  private settle(novel: string, item: Unsaved) {
+    if (this.latest.get(novel) === item) this.latest.delete(novel);
+  }
+
+  /** Queue a failed write again, unless a newer place was recorded since. */
+  private retry(novel: string, item: Unsaved) {
+    if (this.latest.get(novel) !== item) return;
+    this.pending.set(novel, item);
+    const n = (this.failures.get(novel) ?? 0) + 1;
+    this.failures.set(novel, n);
+    const old = this.timers.get(novel);
+    if (old) clearTimeout(old);
+    this.timers.set(novel, setTimeout(() => void this.send(novel), retryDelayMs(n)));
   }
 
   send(novel: string): Promise<void> {
@@ -153,14 +188,10 @@ class ProgressSync {
             : null,
         });
         this.failures.delete(novel);
+        this.settle(novel, item);
       } catch (err) {
-        if (!isRetryable(err)) return;
-        if (!this.pending.has(novel)) this.pending.set(novel, item);
-        const n = (this.failures.get(novel) ?? 0) + 1;
-        this.failures.set(novel, n);
-        const old = this.timers.get(novel);
-        if (old) clearTimeout(old);
-        this.timers.set(novel, setTimeout(() => void this.send(novel), retryDelayMs(n)));
+        if (isRetryable(err)) this.retry(novel, item);
+        else this.settle(novel, item);
       }
     });
     this.chain.set(novel, next);
@@ -175,12 +206,17 @@ class ProgressSync {
 
   /**
    * Tab hidden / closing: XHR may be cancelled on unload, so use fetch with
-   * keepalive (it carries the Authorization header, unlike sendBeacon).
+   * keepalive (it carries the Authorization header, unlike sendBeacon). A
+   * write already on its way is repeated, since closing the tab cancels it.
+   * If the tab was only hidden, a failed one is queued again.
    */
   flushOnExit() {
     const token = getToken();
-    this.pending.forEach((item, novel) => {
-      this.clearPending(novel);
+    this.latest.forEach((item, novel) => {
+      const t = this.timers.get(novel);
+      if (t) clearTimeout(t);
+      this.timers.delete(novel);
+      this.pending.delete(novel);
       this.lastSentAt.set(novel, Date.now());
       try {
         void fetch(`${API_BASE_URL}/user/progress`, {
@@ -197,7 +233,13 @@ class ProgressSync {
               ? { paragraphIndex: item.pos.paragraph }
               : {}),
           }),
-        }).catch(() => undefined);
+        }).then(
+          (res) => {
+            if (!res.ok && isRetryable(res)) this.retry(novel, item);
+            else this.settle(novel, item);
+          },
+          () => this.retry(novel, item)
+        );
       } catch {
         /* nothing more we can do while unloading */
       }

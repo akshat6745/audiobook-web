@@ -1,7 +1,7 @@
 import React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import NovelsPage from "../NovelsPage";
 import ChapterContentPage from "../ChapterContentPage";
 
@@ -121,4 +121,70 @@ test("the speaker's name is under a spoken paragraph only", async () => {
   expect(localStorage.getItem("audiobook_speaker_names")).toBe("off");
   fireEvent.click(screen.getByRole("switch", { name: "Speaker names" }));
   expect(screen.getByText("Elizabeth Bennet")).toBeInTheDocument();
+});
+
+const gate = () => {
+  let resolve!: (v?: any) => void;
+  const promise = new Promise<any>((r) => { resolve = r; });
+  return { promise, resolve };
+};
+
+test("a saved place that arrives late doesn't move a reader who picked a paragraph", async () => {
+  const saved = gate();
+  mockApi.fetchUserProgressForNovel = () => saved.promise;
+  open("book-e");
+  fireEvent.click(await screen.findByText("Para two of 3."));
+  await waitFor(() => expect(places).toContain("3/1"));
+  await act(async () => saved.resolve({ lastChapterRead: 3, lastParagraphIndex: 2 }));
+  await pause(400);
+  expect(places).not.toContain("3/2");
+  expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+});
+
+test("a slow earlier chapter doesn't replace the one now open", async () => {
+  const slow = gate();
+  const load = mockApi.fetchChapterContent;
+  mockApi.fetchChapterContent = (n: string, c: number) =>
+    c === 5 ? slow.promise.then(() => load(n, c)) : load(n, c);
+  render(
+    <MemoryRouter initialEntries={["/novels/book-f/chapters/5"]}>
+      <Link to="/novels/book-f/chapters/7">jump</Link>
+      <Routes>
+        <Route path="/novels/:novelName/chapters/:chapterNumber" element={<ChapterContentPage />} />
+      </Routes>
+    </MemoryRouter>
+  );
+  fireEvent.click(screen.getByText("jump"));
+  await screen.findByText("Para two of 7.");
+  await act(async () => slow.resolve());
+  await pause(50);
+  expect(screen.getByText("Para two of 7.")).toBeInTheDocument();
+});
+
+test("coming back to the tab doesn't move a reader who picked a paragraph meanwhile", async () => {
+  open("book-g");
+  await screen.findByText("Para two of 3.");
+  await waitFor(() => expect(places).toContain("3/undefined"));
+  const saved = gate();
+  mockApi.fetchUserProgressForNovel = () => saved.promise;
+  fireEvent(document, new Event("visibilitychange"));
+  fireEvent.click(screen.getByText("Para two of 3."));
+  await act(async () => saved.resolve({ lastChapterRead: 3, lastParagraphIndex: 2, lastReadDate: "2099-01-01 00:00:00" }));
+  await pause(400);
+  expect(places).not.toContain("3/2");
+  expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+});
+
+test("opening a chapter again resumes at a place still on its way to the server", async () => {
+  mockApi.fetchUserProgressForNovel = async () => ({ lastChapterRead: 3, lastParagraphIndex: 1, lastReadDate: "2020-01-01 00:00:00" });
+  mockApi.saveUserProgress = () => new Promise(() => {});
+  const first = open("book-h");
+  fireEvent.click(await screen.findByText("Para three."));
+  await pause(50);
+  first.unmount();
+  (Element.prototype.scrollIntoView as jest.Mock).mockClear();
+  open("book-h");
+  await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
+  const el = (Element.prototype.scrollIntoView as jest.Mock).mock.instances[0] as HTMLElement;
+  expect(el.getAttribute("data-paragraph-index")).toBe("2");
 });

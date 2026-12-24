@@ -167,3 +167,80 @@ test("a chapter the server refuses is dropped, not retried", async () => {
   await flushPromises();
   expect(mockSave).toHaveBeenCalledTimes(1);
 });
+
+const gate = () => {
+  let resolve!: (v?: any) => void;
+  let reject!: (e: any) => void;
+  const promise = new Promise<any>((a, b) => { resolve = a; reject = b; });
+  return { promise, resolve, reject };
+};
+
+test("a failed write isn't retried over a newer saved one", async () => {
+  const sync = load();
+  const first = gate();
+  mockSave.mockReturnValueOnce(first.promise);
+  sync.recordParagraph("wok", 3, 4);
+  sync.recordParagraph("wok", 4, 0); // chapter change: queued behind the first
+  await flushPromises();
+  first.reject(new Error("offline"));
+  await flushPromises();
+  expect(mockSave).toHaveBeenLastCalledWith("wok", 4, 0);
+  jest.advanceTimersByTime(600_000);
+  await flushPromises();
+  expect(mockSave).toHaveBeenCalledTimes(2);
+  expect(sync.unsaved("wok")).toBeUndefined();
+});
+
+test("opening the chapter again keeps a paragraph whose write then fails", async () => {
+  const sync = load();
+  const first = gate();
+  mockSave.mockReturnValueOnce(first.promise);
+  sync.recordParagraph("wok", 3, 9);
+  await flushPromises();
+  sync.recordChapter("wok", 3);
+  first.reject(new Error("offline"));
+  await flushPromises();
+  jest.advanceTimersByTime(15_000);
+  await flushPromises();
+  expect(mockSave).toHaveBeenLastCalledWith("wok", 3, 9);
+});
+
+test("the server's older place doesn't beat a write still on its way", async () => {
+  const sync = load();
+  const first = gate();
+  mockSave.mockReturnValueOnce(first.promise);
+  sync.recordParagraph("wok", 3, 9);
+  await flushPromises();
+  const before = sync.unsaved("wok");
+  const old = Date.now() - 60_000;
+  expect(sync.reconcile("wok", { chapter: 3, paragraph: 5 }, old)).toBe(false);
+  first.resolve(null);
+  await flushPromises();
+  expect(sync.reconcile("wok", { chapter: 3, paragraph: 5 }, old, before)).toBe(false);
+  expect(sync.reconcile("wok", { chapter: 3, paragraph: 5 }, old)).toBe(true);
+});
+
+test("closing the tab repeats a write that was still on its way", async () => {
+  const sync = load();
+  const fetchMock = jest.fn().mockResolvedValue({ ok: true });
+  (global as any).fetch = fetchMock;
+  mockSave.mockReturnValueOnce(gate().promise);
+  sync.recordParagraph("wok", 3, 1);
+  sync.recordParagraph("wok", 4, 0);
+  await flushPromises();
+  sync.flushOnExit();
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ novelName: "wok", lastChapterRead: 4, paragraphIndex: 0 });
+});
+
+test("a write that fails while the tab is hidden is queued again", async () => {
+  const sync = load();
+  (global as any).fetch = jest.fn().mockRejectedValue(new Error("offline"));
+  sync.recordParagraph("wok", 3, 1);
+  await flushPromises();
+  sync.recordParagraph("wok", 3, 7); // throttled
+  sync.flushOnExit();
+  await flushPromises();
+  jest.advanceTimersByTime(15_000);
+  await flushPromises();
+  expect(mockSave).toHaveBeenLastCalledWith("wok", 3, 7);
+});

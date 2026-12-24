@@ -102,6 +102,11 @@ const ChapterContentPage: React.FC = () => {
 
   // Ref for auto-scrolling functionality
   const contentContainerRef = useRef<HTMLDivElement>(null);
+  // Only the newest chapter request may fill the page.
+  const chapterLoadRef = useRef(0);
+  // The reader chose a place in this chapter: a saved one that arrives later
+  // must not move them.
+  const placePickedRef = useRef(false);
 
 
 
@@ -113,6 +118,8 @@ const ChapterContentPage: React.FC = () => {
 
   const loadChapterContent = useCallback(async () => {
     if (!novelName || !chapterNumber) return;
+    const load = ++chapterLoadRef.current;
+    placePickedRef.current = false;
 
     try {
       setLoading(true);
@@ -122,6 +129,7 @@ const ChapterContentPage: React.FC = () => {
         novelName,
         currentChapterNumber
       );
+      if (load !== chapterLoadRef.current) return;
       setChapterContent(content);
 
       // Convert content array to paragraph objects
@@ -138,12 +146,13 @@ const ChapterContentPage: React.FC = () => {
       setParagraphs(paragraphObjects);
       setLoadedChapter(currentChapterNumber);
     } catch (err) {
+      if (load !== chapterLoadRef.current) return;
       console.error("Error loading chapter content:", err);
       setError(
         err instanceof Error ? err.message : "Failed to load chapter content"
       );
     } finally {
-      setLoading(false);
+      if (load === chapterLoadRef.current) setLoading(false);
     }
   }, [novelName, chapterNumber, currentChapterNumber]);
 
@@ -211,14 +220,21 @@ const ChapterContentPage: React.FC = () => {
     [paragraphs]
   );
 
+  const scrollTimerRef = useRef<number>();
   const scrollToParagraph = useCallback((displayIndex: number) => {
-    window.setTimeout(() => {
+    window.clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = window.setTimeout(() => {
       const el = document.querySelector(
         `[data-paragraph-index="${displayIndex}"]`
       ) as HTMLElement | null;
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
     }, 300);
   }, []);
+  // A scroll meant for one chapter must not run in the next.
+  useEffect(
+    () => () => window.clearTimeout(scrollTimerRef.current),
+    [currentChapterNumber]
+  );
 
   // Opening a chapter records the chapter (the server keeps its paragraph if
   // it's the same chapter), then restores the exact paragraph saved by any
@@ -231,15 +247,34 @@ const ChapterContentPage: React.FC = () => {
     let cancelled = false;
     setResumedHere(false);
     setMovedElsewhere(null);
+    const unsaved = progressSync.unsaved(novelKey);
     fetchUserProgressForNovel(novelKey)
+      .catch(() => null)
       .then((server) => {
-        if (cancelled) return;
+        // Already listening counts as having picked a place.
+        if (cancelled || placePickedRef.current || showAudioPlayer) return;
+        const saved: Position | null = server && {
+          chapter: server.lastChapterRead,
+          paragraph: server.lastParagraphIndex ?? null,
+        };
+        // This tab's own place may still be on its way to the server.
+        const own = unsaved?.sendParagraph ? unsaved : undefined;
+        const place =
+          own &&
+          (!saved ||
+            !progressSync.reconcile(
+              novelKey,
+              saved,
+              parseServerTime(server?.lastReadDate),
+              own
+            ))
+            ? own.pos
+            : saved;
         if (
-          server?.lastChapterRead === currentChapterNumber &&
-          server.lastParagraphIndex != null &&
-          !progressSync.hasPending(novelKey)
+          place?.chapter === currentChapterNumber &&
+          place.paragraph != null
         ) {
-          const k = toDisplayIndex(server.lastParagraphIndex);
+          const k = toDisplayIndex(place.paragraph);
           if (k > 0) {
             setActiveParagraphIndex(k);
             setResumedHere(true);
@@ -282,11 +317,14 @@ const ChapterContentPage: React.FC = () => {
   // follow it, unless this tab is mid-listen.
   useEffect(() => {
     if (!username || !novelKey) return;
+    let cancelled = false;
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
+      const unsaved = progressSync.unsaved(novelKey);
       fetchUserProgressForNovel(novelKey)
         .then((server) => {
-          if (!server) return;
+          // The chapter changed or listening began while we waited.
+          if (!server || cancelled) return;
           const pos: Position = {
             chapter: server.lastChapterRead,
             paragraph: server.lastParagraphIndex ?? null,
@@ -294,7 +332,8 @@ const ChapterContentPage: React.FC = () => {
           const takeServer = progressSync.reconcile(
             novelKey,
             pos,
-            parseServerTime(server.lastReadDate)
+            parseServerTime(server.lastReadDate),
+            unsaved
           );
           if (!takeServer || showAudioPlayer) return;
           if (samePlace(pos, progressSync.lastAcked(novelKey))) return;
@@ -312,7 +351,10 @@ const ChapterContentPage: React.FC = () => {
         .catch(() => undefined);
     };
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [
     username,
     novelKey,
@@ -373,6 +415,8 @@ const ChapterContentPage: React.FC = () => {
   }, [activeParagraphIndex, showAudioPlayer]);
 
   const handleParagraphClick = (index: number) => {
+    placePickedRef.current = true;
+    window.clearTimeout(scrollTimerRef.current);
     setActiveParagraphIndex(index);
     setShowAudioPlayer(true);
   };
@@ -549,6 +593,7 @@ const ChapterContentPage: React.FC = () => {
         : chapterContent?.chapterTitle
           ? -1
           : 0;
+    placePickedRef.current = true;
     setActiveParagraphIndex(startIndex);
     setShowAudioPlayer(true);
   };

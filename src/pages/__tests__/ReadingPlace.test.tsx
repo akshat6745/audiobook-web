@@ -247,3 +247,35 @@ test("jumping to the last chapter doesn't offer a next one", async () => {
   expect(screen.queryByTitle("Go to next chapter")).toBeNull();
   expect(screen.getByTitle("You've reached the last chapter")).toBeDisabled();
 });
+
+test("only one voice at a time: recap, chapter and answer silence each other", async () => {
+  resetAiFeatures();
+  mockApi.fetchAiStatus = async () => ({ features: ["recap", "ask"], plan: "pro", askDailyLimit: null });
+  mockApi.fetchRecap = async () => ({ novel: "book-m", currentChapter: 3, chapters: [{ chapterNumber: 2, title: null, summary: "They left." }] });
+  mockApi.askBook = async () => ({ answer: "A sailor.", source: "model", chapters: [2] });
+  mockApi.generateTts = async () => new Blob(["x"]);
+  const speaking = new Set<HTMLMediaElement>();
+  Object.assign(HTMLMediaElement.prototype, {
+    play: async function (this: HTMLMediaElement) { speaking.add(this); },
+    pause: function (this: HTMLMediaElement) { speaking.delete(this); },
+  });
+  open("book-m");
+  fireEvent.click(await screen.findByText("Para three."));
+  await waitFor(() => expect(speaking.size).toBe(1));
+  const [chapter] = Array.from(speaking);
+
+  fireEvent.click(screen.getAllByRole("button", { name: /Listen$/ })[0]);
+  await waitFor(() => expect(speaking.size === 1 && !speaking.has(chapter)).toBe(true));
+  const [recap] = Array.from(speaking);
+  expect(screen.getByTestId("play-button")).toHaveAccessibleName("Play");
+
+  fireEvent.click(screen.getByText("What just happened?"));
+  fireEvent.click(await screen.findByRole("button", { name: "Read aloud" }));
+  await waitFor(() => expect(speaking.size === 1 && !speaking.has(chapter) && !speaking.has(recap)).toBe(true));
+
+  fireEvent.click(screen.getByTestId("play-button"));
+  await waitFor(() => expect(speaking.has(chapter)).toBe(true));
+  await waitFor(() => expect(speaking.size).toBe(1));
+  expect(screen.getByRole("button", { name: "Read aloud" })).toBeInTheDocument();
+  resetAiFeatures();
+});

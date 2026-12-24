@@ -20,6 +20,7 @@ import {
   getParagraphsToLoad,
 } from "../utils/audioPlayerUtils";
 import { hasSavedChapter, fetchSavedParagraph } from "../services/savedAudio";
+import { speakAlone } from "../services/oneVoice";
 import {
   SkipPrevious,
   PlayArrow,
@@ -586,6 +587,12 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
     audioRef.current?.pause();
     setIsPlaying(false);
   };
+
+  // A recap or an answer being read out stops, and pauses this when it starts.
+  const pauseRef = useRef(handlePause);
+  useEffect(() => {
+    if (isPlaying) speakAlone(pauseRef.current);
+  }, [isPlaying]);
 
   const handlePrevious = () => {
     if (currentParagraphIndex > 0) {

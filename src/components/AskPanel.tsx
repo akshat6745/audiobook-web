@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { askBook, AskAnswer, generateTts } from "../services/api";
 import { resetAiFeatures, useAiFeature, useAskAllowance } from "../services/aiFeatures";
+import { speakAlone } from "../services/oneVoice";
 import { getAudioSettings } from "../utils/config";
 import { joinChapterLabels } from "../utils/chapterLabel";
 
@@ -109,6 +110,7 @@ const AskPanel: React.FC<AskPanelProps> = ({ novelName, variant = "panel", butto
 
   const speak = async (i: number, text: string) => {
     stopAudio();
+    speakAlone(stopAudio);
     setSpeaking(i);
     const id = run.current;
     try {

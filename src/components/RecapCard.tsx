@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { fetchRecap, generateTts, Recap } from "../services/api";
 import { aiFeatures } from "../services/aiFeatures";
+import { speakAlone } from "../services/oneVoice";
 import { parseServerTime } from "../services/progressSync";
 import { getAudioSettings } from "../utils/config";
 import { chapterLabel } from "../utils/chapterLabel";
@@ -87,6 +88,7 @@ export const useRecap = (novelName: string | undefined, forChapter?: number) => 
   const listen = async (then?: () => void) => {
     if (!recap) return;
     stop();
+    speakAlone(stop);
     setError(null);
     setAudio("loading");
     const id = run.current;

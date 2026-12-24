@@ -86,9 +86,6 @@ const ChapterContentPage: React.FC = () => {
   const [lastChapterNumber, setLastChapterNumber] = useState<number | null>(
     navigationState?.lastChapterNumber || null
   );
-  const [isLastChapter, setIsLastChapter] = useState<boolean>(
-    navigationState?.isLastChapter || false
-  );
 
   // Audio player settings state
   const [audioSettings, setAudioSettings] = useState({
@@ -114,6 +111,7 @@ const ChapterContentPage: React.FC = () => {
 
 
   const currentChapterNumber = parseInt(chapterNumber || "1", 10);
+  const isLastChapter = lastChapterNumber === currentChapterNumber;
   const username = getCurrentUsername();
   const [chapterInputValue, setChapterInputValue] = useState(
     currentChapterNumber.toString()
@@ -185,20 +183,16 @@ const ChapterContentPage: React.FC = () => {
       const maxChapterNumber = Math.max(...lastPageData.chapters.map(ch => ch.chapterNumber));
       
       setLastChapterNumber(maxChapterNumber);
-      setIsLastChapter(currentChapterNumber === maxChapterNumber);
     } catch (error) {
       console.error("Failed to fetch last chapter number:", error);
     }
-  }, [novelName, lastChapterNumber, currentChapterNumber]);
+  }, [novelName, lastChapterNumber]);
 
   // Update last chapter information when navigation state changes or fetch if needed
   useEffect(() => {
     if (navigationState) {
       if (navigationState.lastChapterNumber) {
         setLastChapterNumber(navigationState.lastChapterNumber);
-      }
-      if (navigationState.isLastChapter !== undefined) {
-        setIsLastChapter(navigationState.isLastChapter);
       }
     } else {
       // No navigation state means we came from Novels page, fetch last chapter number

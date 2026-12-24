@@ -237,3 +237,13 @@ test("picking a paragraph stops the recap, which would otherwise restart the cha
   expect(screen.getByText("Para three.").closest("p")).toHaveAttribute("aria-current", "true");
   resetAiFeatures();
 });
+
+test("jumping to the last chapter doesn't offer a next one", async () => {
+  open("book-l");
+  await screen.findByText(/Chapter 3 of 10/);
+  fireEvent.change(screen.getByRole("spinbutton", { name: "Chapter number" }), { target: { value: "10" } });
+  fireEvent.click(screen.getByRole("button", { name: "Go to chapter" }));
+  await screen.findByText("Para two of 10.");
+  expect(screen.queryByTitle("Go to next chapter")).toBeNull();
+  expect(screen.getByTitle("You've reached the last chapter")).toBeDisabled();
+});

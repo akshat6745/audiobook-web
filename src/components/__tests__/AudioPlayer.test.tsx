@@ -1,11 +1,9 @@
-import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import React, { useState } from "react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import AudioPlayer from "../AudioPlayer";
 import { Paragraph } from "../../types";
-// import * as audioPlayerUtils from "../../utils/audioPlayerUtils";
 import TTSService from "../../services/ttsService";
-import { fetchChapterContent } from "../../services/api";
 
 // Mock the TTS service since that's what actually gets called
 jest.mock("../../services/ttsService", () => ({
@@ -16,6 +14,12 @@ jest.mock("../../services/ttsService", () => ({
   },
 }));
 
+// No test may reach the real backend.
+jest.mock("../../services/api", () => ({
+  __esModule: true,
+  default: { get: jest.fn() },
+}));
+
 // Mocking icons used in the component
 jest.mock("@mui/icons-material", () => ({
   PlayArrow: () => <div data-testid="play-arrow-icon" />,
@@ -23,6 +27,7 @@ jest.mock("@mui/icons-material", () => ({
   SkipNext: () => <div data-testid="skip-next-icon" />,
   SkipPrevious: () => <div data-testid="skip-previous-icon" />,
   Close: () => <div data-testid="close-icon" />,
+  Replay: () => <div data-testid="replay-icon" />,
   default: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -63,7 +68,6 @@ describe("AudioPlayer comprehensive tests", () => {
   let mockPlay: jest.Mock;
   let mockPause: jest.Mock;
   let mockLoad: jest.Mock;
-  let mockAudioElement: Partial<HTMLAudioElement>;
 
   beforeEach(() => {
     mockParagraphs = createMockParagraphs(15);
@@ -90,20 +94,6 @@ describe("AudioPlayer comprehensive tests", () => {
     window.HTMLMediaElement.prototype.pause = mockPause;
     window.HTMLMediaElement.prototype.load = mockLoad;
 
-    // Create a mock audio element that we can trigger events on
-    mockAudioElement = {
-      play: mockPlay,
-      pause: mockPause,
-      load: mockLoad,
-      readyState: 4, // HAVE_ENOUGH_DATA
-      duration: 10,
-      currentTime: 0,
-      playbackRate: 1,
-      src: "",
-      addEventListener: jest.fn(),
-      removeEventListener: jest.fn(),
-    };
-
     // Mock readyState to indicate audio is ready to play
     Object.defineProperty(window.HTMLMediaElement.prototype, "readyState", {
       writable: true,
@@ -125,27 +115,6 @@ describe("AudioPlayer comprehensive tests", () => {
       writable: true,
       value: 1,
     });
-
-    // Mock addEventListener to immediately trigger ready events
-    const originalAddEventListener =
-      window.HTMLMediaElement.prototype.addEventListener;
-    window.HTMLMediaElement.prototype.addEventListener = jest
-      .fn()
-      .mockImplementation(function (
-        this: HTMLMediaElement,
-        event: string,
-        handler: any
-      ) {
-        if (event === "canplay" || event === "loadeddata") {
-          // Immediately call the handler to simulate audio being ready
-          setTimeout(() => {
-            const mockEvent = new Event(event);
-            Object.defineProperty(mockEvent, "target", { value: this });
-            handler(mockEvent);
-          }, 0);
-        }
-        return originalAddEventListener.call(this, event, handler);
-      });
 
     // Mock createObjectURL
     global.URL.createObjectURL = jest.fn(
@@ -171,6 +140,78 @@ describe("AudioPlayer comprehensive tests", () => {
     ...overrides,
   });
 
+  // The page's part: the paragraph the player asks for becomes the current one.
+  const Page = (props: Partial<React.ComponentProps<typeof AudioPlayer>>) => {
+    const [index, setIndex] = useState(props.currentParagraphIndex ?? 0);
+    return (
+      <AudioPlayer
+        {...getDefaultProps(props)}
+        currentParagraphIndex={index}
+        onParagraphChange={(next) => {
+          onParagraphChange(next);
+          setIndex(next);
+        }}
+      />
+    );
+  };
+
+  // eslint-disable-next-line testing-library/no-node-access
+  const audioElement = () => document.querySelector("audio") as HTMLAudioElement;
+  const pause = (ms: number) =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    });
+
+  // A different address for every clip, so a test can tell which one plays.
+  const numberBlobUrls = () => {
+    let n = 0;
+    const next = () => `blob:http://localhost/clip-${n++}`;
+    global.URL.createObjectURL = jest.fn(next);
+    const textOf = new Map<Blob, string>();
+    mockTTSService.generateDualVoiceTTS.mockImplementation(async (text) => {
+      const audioBlob = new Blob([text], { type: "audio/mpeg" });
+      textOf.set(audioBlob, text);
+      return { success: true, audioBlob };
+    });
+    /** The text of the clip in the audio element. */
+    return () => {
+      const { calls, results } = (URL.createObjectURL as jest.Mock).mock;
+      const i = results.findIndex((r) => r.value === audioElement().src);
+      return i < 0 ? null : textOf.get(calls[i][0]);
+    };
+  };
+
+  // Plays every paragraph to its end, pressing the speed button on the way.
+  const playThrough = async (paragraphs: Paragraph[], presses: number) => {
+    const texts = paragraphs.map((p) => p.text);
+    const playing = numberBlobUrls();
+    render(<Page paragraphs={paragraphs} />);
+    for (let i = 0; i < texts.length; i++) {
+      // eslint-disable-next-line no-loop-func
+      await waitFor(() => expect(playing()).toBe(texts[i]));
+      await waitFor(() =>
+        expect(screen.getByTestId("play-button")).not.toBeDisabled()
+      );
+      expect(
+        screen.getByText(new RegExp(`¶ ${i + 1} of ${texts.length}`))
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("pause-icon")).toBeInTheDocument();
+      for (let n = 0; n < presses; n++) {
+        fireEvent.click(screen.getByLabelText(/^Speed/));
+        expect(`${audioElement().playbackRate}×`).toBe(
+          screen.getByLabelText(/^Speed/).textContent
+        );
+      }
+      // A speed change must not restart or replace the clip.
+      expect(playing()).toBe(texts[i]);
+      if (i < texts.length - 1) {
+        fireEvent.ended(audioElement());
+        expect(onParagraphChange).toHaveBeenLastCalledWith(i + 1);
+      }
+    }
+    expect(onParagraphChange).toHaveBeenCalledTimes(texts.length - 1);
+  };
+
   test("loads initial and preloads paragraphs, then plays audio", async () => {
     render(<AudioPlayer {...getDefaultProps()} />);
 
@@ -185,10 +226,7 @@ describe("AudioPlayer comprehensive tests", () => {
       expect(mockTTSService.generateDualVoiceTTS).toHaveBeenCalled();
     });
 
-    // Now, click the play button
-    fireEvent.click(screen.getByTestId("play-button"));
-
-    // Wait for the play action to complete
+    // Opening the player is the reader's "play": it starts by itself
     await waitFor(() => {
       expect(mockPlay).toHaveBeenCalled();
     });
@@ -199,13 +237,7 @@ describe("AudioPlayer comprehensive tests", () => {
 
   test("handles audio completion and auto-advances to next paragraph", async () => {
     render(
-      <AudioPlayer
-        paragraphs={mockParagraphs}
-        currentParagraphIndex={0}
-        onParagraphChange={onParagraphChange}
-        onClose={onClose}
-        isVisible={true}
-      />
+      <AudioPlayer {...getDefaultProps()} />
     );
 
     // Wait for audio to be loaded
@@ -213,44 +245,18 @@ describe("AudioPlayer comprehensive tests", () => {
       expect(screen.getByTestId("play-button")).not.toBeDisabled();
     });
 
-    // Start playing
-    fireEvent.click(screen.getByTestId("play-button"));
     await waitFor(() => {
       expect(mockPlay).toHaveBeenCalled();
     });
 
-    // Simulate audio ending by directly calling the onEnded handler
-    // This tests the business logic without relying on DOM event simulation
-    // eslint-disable-next-line testing-library/no-node-access
-    const audioElement = document.querySelector("audio");
-    expect(audioElement).toBeInTheDocument();
+    fireEvent.ended(audioElement());
 
-    // Manually trigger the ended event handler logic
-    // Since the component uses onEnded prop, we can simulate this
-    const endedEvent = new Event("ended");
-    Object.defineProperty(endedEvent, "target", { value: audioElement });
-
-    // Trigger the ended event
-    fireEvent.ended(audioElement!);
-
-    // The component should auto-advance to next paragraph
-    // Note: This might not work perfectly in test environment,
-    // but it tests the event handling structure
-    await waitFor(() => {
-      // Check that the component is still functional after ended event
-      expect(screen.getByTestId("play-button")).toBeInTheDocument();
-    });
+    expect(onParagraphChange).toHaveBeenCalledWith(1);
   });
 
   test("handles manual paragraph navigation with next/previous buttons", async () => {
     render(
-      <AudioPlayer
-        paragraphs={mockParagraphs}
-        currentParagraphIndex={5}
-        onParagraphChange={onParagraphChange}
-        onClose={onClose}
-        isVisible={true}
-      />
+      <AudioPlayer {...getDefaultProps({ currentParagraphIndex: 5 })} />
     );
 
     // Wait for audio to be loaded
@@ -280,13 +286,7 @@ describe("AudioPlayer comprehensive tests", () => {
   test("disables navigation buttons at boundaries", async () => {
     // Test at first paragraph
     const { rerender } = render(
-      <AudioPlayer
-        paragraphs={mockParagraphs}
-        currentParagraphIndex={0}
-        onParagraphChange={onParagraphChange}
-        onClose={onClose}
-        isVisible={true}
-      />
+      <AudioPlayer {...getDefaultProps()} />
     );
 
     // Previous button should be disabled at first paragraph
@@ -303,13 +303,7 @@ describe("AudioPlayer comprehensive tests", () => {
 
     // Test at last paragraph
     rerender(
-      <AudioPlayer
-        paragraphs={mockParagraphs}
-        currentParagraphIndex={mockParagraphs.length - 1}
-        onParagraphChange={onParagraphChange}
-        onClose={onClose}
-        isVisible={true}
-      />
+      <AudioPlayer {...getDefaultProps({ currentParagraphIndex: mockParagraphs.length - 1 })} />
     );
 
     // Next button should be disabled at last paragraph
@@ -331,13 +325,7 @@ describe("AudioPlayer comprehensive tests", () => {
 
   test("handles play/pause toggle correctly", async () => {
     render(
-      <AudioPlayer
-        paragraphs={mockParagraphs}
-        currentParagraphIndex={0}
-        onParagraphChange={onParagraphChange}
-        onClose={onClose}
-        isVisible={true}
-      />
+      <AudioPlayer {...getDefaultProps()} />
     );
 
     // Wait for audio to be loaded
@@ -345,18 +333,13 @@ describe("AudioPlayer comprehensive tests", () => {
       expect(screen.getByTestId("play-button")).not.toBeDisabled();
     });
 
-    // Initially should show play icon
-    expect(screen.getByTestId("play-arrow-icon")).toBeInTheDocument();
-
-    // Click to play
-    fireEvent.click(screen.getByTestId("play-button"));
-
-    // Should show pause icon after playing
+    // Opening the player starts it, so it offers "pause"
     await waitFor(() => {
       expect(screen.getByTestId("pause-icon")).toBeInTheDocument();
     });
 
     // Click to pause
+    mockPause.mockClear();
     fireEvent.click(screen.getByTestId("play-button"));
 
     // Should show play icon after pausing
@@ -365,6 +348,14 @@ describe("AudioPlayer comprehensive tests", () => {
     });
 
     expect(mockPause).toHaveBeenCalled();
+
+    // Click to play again
+    mockPlay.mockClear();
+    fireEvent.click(screen.getByTestId("play-button"));
+    await waitFor(() => {
+      expect(screen.getByTestId("pause-icon")).toBeInTheDocument();
+    });
+    expect(mockPlay).toHaveBeenCalled();
   });
 
   test("handles audio generation errors gracefully", async () => {
@@ -374,13 +365,7 @@ describe("AudioPlayer comprehensive tests", () => {
     });
 
     render(
-      <AudioPlayer
-        paragraphs={mockParagraphs}
-        currentParagraphIndex={0}
-        onParagraphChange={onParagraphChange}
-        onClose={onClose}
-        isVisible={true}
-      />
+      <AudioPlayer {...getDefaultProps()} />
     );
 
     // Wait for the error to be displayed
@@ -396,13 +381,7 @@ describe("AudioPlayer comprehensive tests", () => {
     const shortParagraphs = createShortMockParagraphs(10);
 
     render(
-      <AudioPlayer
-        paragraphs={shortParagraphs}
-        currentParagraphIndex={0}
-        onParagraphChange={onParagraphChange}
-        onClose={onClose}
-        isVisible={true}
-      />
+      <AudioPlayer {...getDefaultProps({ paragraphs: shortParagraphs })} />
     );
 
     // Wait for initial loading
@@ -423,13 +402,7 @@ describe("AudioPlayer comprehensive tests", () => {
 
   test("handles speed control correctly", async () => {
     render(
-      <AudioPlayer
-        paragraphs={mockParagraphs}
-        currentParagraphIndex={0}
-        onParagraphChange={onParagraphChange}
-        onClose={onClose}
-        isVisible={true}
-      />
+      <AudioPlayer {...getDefaultProps()} />
     );
 
     // Wait for audio to be loaded
@@ -460,50 +433,22 @@ describe("AudioPlayer comprehensive tests", () => {
 
   test("displays current paragraph information correctly", async () => {
     render(
-      <AudioPlayer
-        paragraphs={mockParagraphs}
-        currentParagraphIndex={3}
-        onParagraphChange={onParagraphChange}
-        onClose={onClose}
-        isVisible={true}
-      />
+      <AudioPlayer {...getDefaultProps({ currentParagraphIndex: 3 })} />
     );
 
     // Should display correct paragraph number
-    expect(screen.getByText("4/15")).toBeInTheDocument();
+    expect(screen.getByText(/¶ 4 of 15/)).toBeInTheDocument();
 
-    // Wait for audio to be loaded first
-    await waitFor(() => {
-      expect(screen.getByTestId("play-button")).not.toBeDisabled();
-    });
-
-    // Find the expand button by looking for the SVG with the dropdown arrow
-    // eslint-disable-next-line testing-library/no-node-access
-    const expandButton = document
-      .querySelector('svg[viewBox="0 0 24 24"]')
-      ?.closest("button");
-
-    if (expandButton) {
-      fireEvent.click(expandButton);
-
-      // Should show paragraph content
-      await waitFor(() => {
-        expect(
-          screen.getByText(/This is a much longer paragraph number 4/)
-        ).toBeInTheDocument();
-      });
-    }
+    // The page shows the paragraph's text; the panel holds the voices
+    expect(screen.queryByLabelText(/^Narrator voice/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Voices"));
+    expect(screen.getByLabelText(/^Narrator voice/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Dialogue voice/)).toBeInTheDocument();
   });
 
   test("handles close button correctly", async () => {
     render(
-      <AudioPlayer
-        paragraphs={mockParagraphs}
-        currentParagraphIndex={0}
-        onParagraphChange={onParagraphChange}
-        onClose={onClose}
-        isVisible={true}
-      />
+      <AudioPlayer {...getDefaultProps()} />
     );
 
     // Find and click close button
@@ -535,13 +480,7 @@ describe("AudioPlayer comprehensive tests", () => {
     );
 
     render(
-      <AudioPlayer
-        paragraphs={mockParagraphs}
-        currentParagraphIndex={0}
-        onParagraphChange={onParagraphChange}
-        onClose={onClose}
-        isVisible={true}
-      />
+      <AudioPlayer {...getDefaultProps()} />
     );
 
     // Initially should show loading spinner
@@ -569,13 +508,7 @@ describe("AudioPlayer comprehensive tests", () => {
 
   test("maintains audio state when switching paragraphs during playback", async () => {
     render(
-      <AudioPlayer
-        paragraphs={mockParagraphs}
-        currentParagraphIndex={0}
-        onParagraphChange={onParagraphChange}
-        onClose={onClose}
-        isVisible={true}
-      />
+      <AudioPlayer {...getDefaultProps()} />
     );
 
     // Wait for audio to be loaded and start playing
@@ -583,7 +516,6 @@ describe("AudioPlayer comprehensive tests", () => {
       expect(screen.getByTestId("play-button")).not.toBeDisabled();
     });
 
-    fireEvent.click(screen.getByTestId("play-button"));
     await waitFor(() => {
       expect(screen.getByTestId("pause-icon")).toBeInTheDocument();
     });
@@ -599,1052 +531,137 @@ describe("AudioPlayer comprehensive tests", () => {
   });
 
   test("plays audio through all paragraphs with speed changes and detects loading errors", async () => {
-    // Spy on console.error to catch audio loading errors
-    const consoleErrorSpy = jest
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
+    const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    const paragraphs = createMockParagraphs(5);
+    await playThrough(paragraphs, 3);
 
-    // Create a smaller set of paragraphs for this test
-    const testParagraphs = createMockParagraphs(5);
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+    consoleErrorSpy.mockRestore();
+  });
 
-    // Track audio events for debugging
-    const audioEventLog: string[] = [];
+  test("goes on to the next chapter only when there is one", async () => {
+    const paragraphs = createMockParagraphs(2);
+    const { rerender } = render(
+      <AudioPlayer {...getDefaultProps({ paragraphs, currentParagraphIndex: 1 })} />
+    );
+    await waitFor(() => expect(mockPlay).toHaveBeenCalled());
+    fireEvent.ended(audioElement());
+    expect(onChapterComplete).toHaveBeenCalledTimes(1);
+    expect(onParagraphChange).not.toHaveBeenCalled();
 
-    // Mock HTMLMediaElement with more detailed event simulation
-    const mockAudio = {
-      play: jest.fn().mockImplementation(() => {
-        audioEventLog.push("play() called");
-        return Promise.resolve();
-      }),
-      pause: jest.fn().mockImplementation(() => {
-        audioEventLog.push("pause() called");
-      }),
-      load: jest.fn().mockImplementation(() => {
-        audioEventLog.push("load() called");
-      }),
-      addEventListener: jest.fn(),
-      removeEventListener: jest.fn(),
-      src: "",
-      readyState: 4,
-      duration: 10,
-      currentTime: 0,
-      playbackRate: 1,
-    };
-
-    // Override the audio element creation to use our mock
-    const originalCreateElement = document.createElement;
-    document.createElement = jest.fn().mockImplementation((tagName) => {
-      if (tagName === "audio") {
-        return mockAudio as any;
-      }
-      return originalCreateElement.call(document, tagName);
-    });
-
-    render(
+    rerender(
       <AudioPlayer
-        paragraphs={testParagraphs}
-        currentParagraphIndex={0}
-        onParagraphChange={onParagraphChange}
-        onClose={onClose}
-        isVisible={true}
+        {...getDefaultProps({ paragraphs, currentParagraphIndex: 1, hasNextChapter: false })}
       />
     );
-
-    // Wait for initial audio to load
-    await waitFor(() => {
-      expect(screen.getByTestId("play-button")).not.toBeDisabled();
-    });
-
-    console.log("Starting comprehensive audio playthrough test...");
-
-    // Play through all paragraphs
-    for (
-      let paragraphIndex = 0;
-      paragraphIndex < testParagraphs.length;
-      paragraphIndex++
-    ) {
-      console.log(
-        `\n--- Testing paragraph ${paragraphIndex + 1}/${testParagraphs.length} ---`
-      );
-
-      // Verify we're on the correct paragraph
-      expect(
-        screen.getByText(`${paragraphIndex + 1}/${testParagraphs.length}`)
-      ).toBeInTheDocument();
-
-      // Start playing
-      const playButton = screen.getByTestId("play-button") as HTMLButtonElement;
-      if (!playButton.disabled) {
-        fireEvent.click(playButton);
-        audioEventLog.push(`Started playing paragraph ${paragraphIndex + 1}`);
-
-        // Wait for play to be called
-        await waitFor(() => {
-          expect(mockAudio.play).toHaveBeenCalled();
-        });
-
-        // Verify we're in playing state
-        await waitFor(() => {
-          expect(screen.getByTestId("pause-icon")).toBeInTheDocument();
-        });
-
-        // Change playback speed during playback to test for issues
-        const speedButton = screen.getByText(/[0-9.]+×/);
-        const currentSpeed = speedButton.textContent;
-        console.log(`Current speed: ${currentSpeed}`);
-
-        // Change speed multiple times during playback
-        for (let speedChange = 0; speedChange < 3; speedChange++) {
-          fireEvent.click(speedButton);
-          audioEventLog.push(
-            `Speed changed to ${screen.getByText(/[0-9.]+×/).textContent}`
-          );
-
-          // Small delay to let the speed change process
-          await new Promise((resolve) => setTimeout(resolve, 10));
-
-          // Verify playback rate was updated
-          const newSpeedText = screen.getByText(/[0-9.]+×/).textContent;
-          console.log(`Speed changed to: ${newSpeedText}`);
-        }
-
-        // Simulate audio ending to auto-advance
-        // eslint-disable-next-line testing-library/no-node-access
-        const audioElement = document.querySelector("audio");
-        if (audioElement) {
-          audioEventLog.push(
-            `Ending audio for paragraph ${paragraphIndex + 1}`
-          );
-
-          // Simulate the audio ended event
-          fireEvent.ended(audioElement);
-
-          // If not the last paragraph, wait for auto-advance
-          if (paragraphIndex < testParagraphs.length - 1) {
-            await waitFor(
-              () => {
-                expect(onParagraphChange).toHaveBeenCalledWith(
-                  paragraphIndex + 1
-                );
-              },
-              { timeout: 3000 }
-            );
-
-            audioEventLog.push(
-              `Auto-advanced to paragraph ${paragraphIndex + 2}`
-            );
-
-            // Wait for the new paragraph to load
-            await waitFor(
-              () => {
-                const nextPlayButton = screen.getByTestId(
-                  "play-button"
-                ) as HTMLButtonElement;
-                return !nextPlayButton.disabled;
-              },
-              { timeout: 3000 }
-            );
-          }
-        }
-      } else {
-        console.log(
-          `Play button disabled for paragraph ${paragraphIndex + 1}, waiting...`
-        );
-        // Wait for audio to load if button is disabled
-        await waitFor(
-          () => {
-            expect(screen.getByTestId("play-button")).not.toBeDisabled();
-          },
-          { timeout: 5000 }
-        );
-
-        // Retry playing
-        paragraphIndex--; // Retry this paragraph
-        continue;
-      }
-    }
-
-    console.log("\n--- Audio Event Log ---");
-    audioEventLog.forEach((event, index) => {
-      console.log(`${index + 1}. ${event}`);
-    });
-
-    // Check for audio loading errors
-    const errorCalls = consoleErrorSpy.mock.calls;
-    const audioLoadingErrors = errorCalls.filter((call) =>
-      call.some(
-        (arg) =>
-          (typeof arg === "string" && arg.includes("Audio loading error")) ||
-          (arg && typeof arg === "object" && arg.type === "error")
-      )
-    );
-
-    console.log("\n--- Error Analysis ---");
-    if (audioLoadingErrors.length > 0) {
-      console.log("Audio loading errors detected:");
-      audioLoadingErrors.forEach((error, index) => {
-        console.log(`${index + 1}.`, error);
-      });
-
-      // Fail the test if we detect audio loading errors
-      expect(audioLoadingErrors.length).toBe(0);
-    } else {
-      console.log("No audio loading errors detected ✓");
-    }
-
-    // Verify all paragraphs were processed
-    expect(onParagraphChange).toHaveBeenCalledTimes(testParagraphs.length - 1);
-
-    // Verify final state
-    expect(
-      screen.getByText(`${testParagraphs.length}/${testParagraphs.length}`)
-    ).toBeInTheDocument();
-
-    // Cleanup
-    document.createElement = originalCreateElement;
-    consoleErrorSpy.mockRestore();
+    fireEvent.ended(audioElement());
+    expect(onChapterComplete).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("play-arrow-icon")).toBeInTheDocument();
   });
 
   test("handles audio loading errors during paragraph transitions with speed changes", async () => {
-    // Spy on console.error and console.warn to catch audio loading issues
-    const consoleErrorSpy = jest
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-    const consoleWarnSpy = jest
-      .spyOn(console, "warn")
-      .mockImplementation(() => {});
+    const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    const consoleWarnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const paragraphs = createShortMockParagraphs(3);
+    // All three clips are ready ahead of time here; pressed rapidly.
+    await playThrough(paragraphs, 8);
 
-    // Use fewer paragraphs for faster testing
-    const testParagraphs = createMockParagraphs(3);
-
-    render(
-      <AudioPlayer
-        paragraphs={testParagraphs}
-        currentParagraphIndex={0}
-        onParagraphChange={onParagraphChange}
-        onClose={onClose}
-        isVisible={true}
-      />
-    );
-
-    // Wait for initial audio to load
-    await waitFor(() => {
-      expect(screen.getByTestId("play-button")).not.toBeDisabled();
-    });
-
-    console.log(
-      "Testing audio loading during paragraph transitions with speed changes..."
-    );
-
-    // Test scenario: Play audio, change speed rapidly, then advance to next paragraph
-    for (
-      let paragraphIndex = 0;
-      paragraphIndex < testParagraphs.length - 1;
-      paragraphIndex++
-    ) {
-      console.log(
-        `\n--- Testing transition from paragraph ${paragraphIndex + 1} to ${paragraphIndex + 2} ---`
-      );
-
-      // Start playing current paragraph
-      const playButton = screen.getByTestId("play-button");
-      if (!playButton.hasAttribute("disabled")) {
-        fireEvent.click(playButton);
-
-        // Wait for play to start
-        await waitFor(() => {
-          expect(mockPlay).toHaveBeenCalled();
-        });
-
-        // Rapidly change speed multiple times while playing
-        const speedButton = screen.getByText(/[0-9.]+×/);
-        for (let i = 0; i < 5; i++) {
-          fireEvent.click(speedButton);
-          // Very short delay to simulate rapid clicking
-          await new Promise((resolve) => setTimeout(resolve, 2));
-        }
-
-        // Simulate audio ending to trigger auto-advance
-        // eslint-disable-next-line testing-library/no-node-access
-        const audioElement = document.querySelector("audio");
-        if (audioElement) {
-          fireEvent.ended(audioElement);
-
-          // Wait for paragraph change
-          await waitFor(
-            () => {
-              expect(onParagraphChange).toHaveBeenCalledWith(
-                paragraphIndex + 1
-              );
-            },
-            { timeout: 3000 }
-          );
-
-          // Wait for new paragraph to load
-          await waitFor(
-            () => {
-              const nextPlayButton = screen.getByTestId("play-button");
-              return !nextPlayButton.hasAttribute("disabled");
-            },
-            { timeout: 3000 }
-          );
-
-          // Change speed again immediately after paragraph change
-          const newSpeedButton = screen.getByText(/[0-9.]+×/);
-          for (let i = 0; i < 3; i++) {
-            fireEvent.click(newSpeedButton);
-            await new Promise((resolve) => setTimeout(resolve, 1));
-          }
-        }
-      }
-    }
-
-    // Wait for any async errors to be logged
-    await new Promise((resolve) => setTimeout(resolve, 100));
-
-    // Analyze errors
-    const errorCalls = consoleErrorSpy.mock.calls;
-    const warnCalls = consoleWarnSpy.mock.calls;
-
-    const audioLoadingErrors = errorCalls.filter((call) =>
-      call.some(
-        (arg) => typeof arg === "string" && arg.includes("Audio loading error")
-      )
-    );
-
-    const speedChangeWarnings = warnCalls.filter((call) =>
-      call.some(
-        (arg) =>
-          typeof arg === "string" &&
-          arg.includes("Failed to update playback speed")
-      )
-    );
-
-    console.log("\n--- Error Analysis ---");
-    console.log(`Audio loading errors: ${audioLoadingErrors.length}`);
-    console.log(`Speed change warnings: ${speedChangeWarnings.length}`);
-
-    if (audioLoadingErrors.length > 0) {
-      console.log("Audio loading errors detected:");
-      audioLoadingErrors.forEach((error, index) => {
-        console.log(`${index + 1}.`, error);
-      });
-    }
-
-    if (speedChangeWarnings.length > 0) {
-      console.log("Speed change warnings detected:");
-      speedChangeWarnings.forEach((warning, index) => {
-        console.log(`${index + 1}.`, warning);
-      });
-    }
-
-    // With our fixes, there should be no audio loading errors
-    // Speed change warnings are acceptable as they're handled gracefully
-    expect(audioLoadingErrors.length).toBe(0);
-
-    console.log("✓ No audio loading errors detected - fixes are working!");
-
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+    expect(consoleWarnSpy).not.toHaveBeenCalled();
     consoleErrorSpy.mockRestore();
     consoleWarnSpy.mockRestore();
   });
 
-  test("reproduces audio loading error during rapid speed changes", async () => {
-    // Spy on console.error to catch the specific error
-    const consoleErrorSpy = jest
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
+  test("rapid speed changes keep the clip loaded and make no new requests", async () => {
+    render(<AudioPlayer {...getDefaultProps({ paragraphs: createMockParagraphs(1) })} />);
+    await waitFor(() => expect(mockPlay).toHaveBeenCalled());
+    const src = audioElement().src;
+    expect(src).toMatch(/^blob:/);
+    mockLoad.mockClear();
 
-    render(
-      <AudioPlayer
-        paragraphs={mockParagraphs}
-        currentParagraphIndex={0}
-        onParagraphChange={onParagraphChange}
-        onClose={onClose}
-        isVisible={true}
-      />
-    );
-
-    // Wait for audio to load
-    await waitFor(() => {
-      expect(screen.getByTestId("play-button")).not.toBeDisabled();
-    });
-
-    // Start playing
-    fireEvent.click(screen.getByTestId("play-button"));
-    await waitFor(() => {
-      expect(mockPlay).toHaveBeenCalled();
-    });
-
-    // Rapidly change speed multiple times to stress test the audio loading
-    const speedButton = screen.getByText(/[0-9.]+×/);
-
-    console.log(
-      "Starting rapid speed changes to reproduce audio loading error..."
-    );
-
-    // Perform rapid speed changes that might cause blob URL issues
     for (let i = 0; i < 10; i++) {
-      fireEvent.click(speedButton);
-
-      // Very short delay to simulate rapid user clicks
-      await new Promise((resolve) => setTimeout(resolve, 1));
-
-      // Log current speed for debugging
-      const currentSpeedText = screen.getByText(/[0-9.]+×/).textContent;
-      console.log(`Speed change ${i + 1}: ${currentSpeedText}`);
+      fireEvent.click(screen.getByLabelText(/^Speed/));
     }
+    await pause(150);
 
-    // Wait for any async errors to be logged
-    await new Promise((resolve) => setTimeout(resolve, 100));
-
-    // Check for audio loading errors
-    const errorCalls = consoleErrorSpy.mock.calls;
-    const audioLoadingErrors = errorCalls.filter((call) =>
-      call.some(
-        (arg) => typeof arg === "string" && arg.includes("Audio loading error")
-      )
-    );
-
-    console.log("\n--- Error Analysis ---");
-    console.log(`Total console.error calls: ${errorCalls.length}`);
-    console.log(`Audio loading errors found: ${audioLoadingErrors.length}`);
-
-    if (audioLoadingErrors.length > 0) {
-      console.log("Audio loading errors detected:");
-      audioLoadingErrors.forEach((error, index) => {
-        console.log(`${index + 1}.`, error);
-      });
-    }
-
-    // Log all error calls for debugging
-    errorCalls.forEach((call, index) => {
-      const errorMessage = call.find((arg) => typeof arg === "string");
-      if (errorMessage && !errorMessage.includes("ReactDOMTestUtils.act")) {
-        console.log(`Error ${index + 1}: ${errorMessage}`);
-      }
-    });
-
-    consoleErrorSpy.mockRestore();
+    expect(audioElement().src).toBe(src);
+    expect(mockLoad).not.toHaveBeenCalled();
+    expect(mockTTSService.generateDualVoiceTTS).toHaveBeenCalledTimes(1);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
   });
 
-  test("plays audio through all paragraphs with speed changes and detects loading errors", async () => {
-    // Spy on console.error to catch audio loading errors
-    const consoleErrorSpy = jest
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
+  test("a clip that can't play says so and stops", async () => {
+    const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    mockPlay.mockRejectedValue(new Error("bad audio"));
+    render(<AudioPlayer {...getDefaultProps()} />);
 
-    // Create a smaller set of paragraphs for this test
-    const testParagraphs = createMockParagraphs(5);
-
-    // Track audio events for debugging
-    const audioEventLog: string[] = [];
-
-    // Mock HTMLMediaElement with more detailed event simulation
-    const mockAudio = {
-      play: jest.fn().mockImplementation(() => {
-        audioEventLog.push("play() called");
-        return Promise.resolve();
-      }),
-      pause: jest.fn().mockImplementation(() => {
-        audioEventLog.push("pause() called");
-      }),
-      load: jest.fn().mockImplementation(() => {
-        audioEventLog.push("load() called");
-      }),
-      addEventListener: jest.fn(),
-      removeEventListener: jest.fn(),
-      src: "",
-      readyState: 4,
-      duration: 10,
-      currentTime: 0,
-      playbackRate: 1,
-    };
-
-    // Override the audio element creation to use our mock
-    const originalCreateElement = document.createElement;
-    document.createElement = jest.fn().mockImplementation((tagName) => {
-      if (tagName === "audio") {
-        return mockAudio as any;
-      }
-      return originalCreateElement.call(document, tagName);
-    });
-
-    render(
-      <AudioPlayer
-        paragraphs={testParagraphs}
-        currentParagraphIndex={0}
-        onParagraphChange={onParagraphChange}
-        onClose={onClose}
-        isVisible={true}
-      />
-    );
-
-    // Wait for initial audio to load
-    await waitFor(() => {
-      expect(screen.getByTestId("play-button")).not.toBeDisabled();
-    });
-
-    console.log("Starting comprehensive audio playthrough test...");
-
-    // Play through all paragraphs
-    for (
-      let paragraphIndex = 0;
-      paragraphIndex < testParagraphs.length;
-      paragraphIndex++
-    ) {
-      console.log(
-        `\n--- Testing paragraph ${paragraphIndex + 1}/${testParagraphs.length} ---`
-      );
-
-      // Verify we're on the correct paragraph
-      expect(
-        screen.getByText(`${paragraphIndex + 1}/${testParagraphs.length}`)
-      ).toBeInTheDocument();
-
-      // Start playing
-      const playButton = screen.getByTestId("play-button") as HTMLButtonElement;
-      if (!playButton.disabled) {
-        fireEvent.click(playButton);
-        audioEventLog.push(`Started playing paragraph ${paragraphIndex + 1}`);
-
-        // Wait for play to be called
-        await waitFor(() => {
-          expect(mockAudio.play).toHaveBeenCalled();
-        });
-
-        // Verify we're in playing state
-        await waitFor(() => {
-          expect(screen.getByTestId("pause-icon")).toBeInTheDocument();
-        });
-
-        // Change playback speed during playback to test for issues
-        const speedButton = screen.getByText(/[0-9.]+×/);
-        const currentSpeed = speedButton.textContent;
-        console.log(`Current speed: ${currentSpeed}`);
-
-        // Change speed multiple times during playback
-        for (let speedChange = 0; speedChange < 3; speedChange++) {
-          fireEvent.click(speedButton);
-          audioEventLog.push(
-            `Speed changed to ${screen.getByText(/[0-9.]+×/).textContent}`
-          );
-
-          // Small delay to let the speed change process
-          await new Promise((resolve) => setTimeout(resolve, 10));
-
-          // Verify playback rate was updated
-          const newSpeedText = screen.getByText(/[0-9.]+×/).textContent;
-          console.log(`Speed changed to: ${newSpeedText}`);
-        }
-
-        // Simulate audio ending to auto-advance
-        // eslint-disable-next-line testing-library/no-node-access
-        const audioElement = document.querySelector("audio");
-        if (audioElement) {
-          audioEventLog.push(
-            `Ending audio for paragraph ${paragraphIndex + 1}`
-          );
-
-          // Simulate the audio ended event
-          fireEvent.ended(audioElement);
-
-          // If not the last paragraph, wait for auto-advance
-          if (paragraphIndex < testParagraphs.length - 1) {
-            await waitFor(
-              () => {
-                expect(onParagraphChange).toHaveBeenCalledWith(
-                  paragraphIndex + 1
-                );
-              },
-              { timeout: 3000 }
-            );
-
-            audioEventLog.push(
-              `Auto-advanced to paragraph ${paragraphIndex + 2}`
-            );
-
-            // Wait for the new paragraph to load
-            await waitFor(
-              () => {
-                const nextPlayButton = screen.getByTestId(
-                  "play-button"
-                ) as HTMLButtonElement;
-                return !nextPlayButton.disabled;
-              },
-              { timeout: 3000 }
-            );
-          }
-        }
-      } else {
-        console.log(
-          `Play button disabled for paragraph ${paragraphIndex + 1}, waiting...`
-        );
-        // Wait for audio to load if button is disabled
-        await waitFor(
-          () => {
-            expect(screen.getByTestId("play-button")).not.toBeDisabled();
-          },
-          { timeout: 5000 }
-        );
-
-        // Retry playing
-        paragraphIndex--; // Retry this paragraph
-        continue;
-      }
-    }
-
-    console.log("\n--- Audio Event Log ---");
-    audioEventLog.forEach((event, index) => {
-      console.log(`${index + 1}. ${event}`);
-    });
-
-    // Check for audio loading errors
-    const errorCalls = consoleErrorSpy.mock.calls;
-    const audioLoadingErrors = errorCalls.filter((call) =>
-      call.some(
-        (arg) =>
-          (typeof arg === "string" && arg.includes("Audio loading error")) ||
-          (arg && typeof arg === "object" && arg.type === "error")
-      )
-    );
-
-    console.log("\n--- Error Analysis ---");
-    if (audioLoadingErrors.length > 0) {
-      console.log("Audio loading errors detected:");
-      audioLoadingErrors.forEach((error, index) => {
-        console.log(`${index + 1}.`, error);
-      });
-
-      // Fail the test if we detect audio loading errors
-      expect(audioLoadingErrors.length).toBe(0);
-    } else {
-      console.log("No audio loading errors detected ✓");
-    }
-
-    // Verify all paragraphs were processed
-    expect(onParagraphChange).toHaveBeenCalledTimes(testParagraphs.length - 1);
-
-    // Verify final state
     expect(
-      screen.getByText(`${testParagraphs.length}/${testParagraphs.length}`)
+      await screen.findByText("Failed to play audio. Please try again.")
     ).toBeInTheDocument();
-
-    // Cleanup
-    document.createElement = originalCreateElement;
+    expect(screen.getByTestId("play-arrow-icon")).toBeInTheDocument();
     consoleErrorSpy.mockRestore();
   });
 
-  test("detects audio loading errors during speed changes", async () => {
-    // Spy on console.error to catch the specific error mentioned
-    const consoleErrorSpy = jest
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
+  test("a played clip is released once the reader is well past it, not before", async () => {
+    const playing = numberBlobUrls();
+    const paragraphs = createMockParagraphs(6);
+    render(<Page paragraphs={paragraphs} />);
+    await waitFor(() => expect(playing()).toBe(paragraphs[0].text));
+    const first = audioElement().src;
 
-    // Create a mock that simulates the error condition
-    let shouldTriggerError = false;
-    const mockAudioWithError = {
-      play: jest.fn().mockImplementation(() => {
-        if (shouldTriggerError) {
-          // Simulate the error event that causes the console.error
-          const errorEvent = new Event("error");
-          Object.defineProperty(errorEvent, "target", {
-            value: { tagName: "AUDIO", className: "hidden" },
-          });
-          Object.defineProperty(errorEvent, "currentTarget", {
-            value: { tagName: "AUDIO", className: "hidden" },
-          });
-          Object.defineProperty(errorEvent, "isTrusted", { value: true });
-          Object.defineProperty(errorEvent, "eventPhase", { value: 2 });
-
-          // This should trigger the error handler in AudioPlayer
-          setTimeout(() => {
-            console.error("Audio loading error:", errorEvent);
-          }, 0);
-
-          return Promise.reject(new Error("Audio failed to load"));
-        }
-        return Promise.resolve();
-      }),
-      pause: jest.fn(),
-      load: jest.fn(),
-      addEventListener: jest.fn(),
-      removeEventListener: jest.fn(),
-      src: "",
-      readyState: 4,
-      duration: 10,
-      currentTime: 0,
-      playbackRate: 1,
-    };
-
-    render(
-      <AudioPlayer
-        paragraphs={mockParagraphs}
-        currentParagraphIndex={0}
-        onParagraphChange={onParagraphChange}
-        onClose={onClose}
-        isVisible={true}
-      />
-    );
-
-    // Wait for audio to load
-    await waitFor(() => {
-      expect(screen.getByTestId("play-button")).not.toBeDisabled();
-    });
-
-    // Start playing
-    fireEvent.click(screen.getByTestId("play-button"));
-
-    // Change speed rapidly to trigger potential issues
-    const speedButton = screen.getByText(/[0-9.]+×/);
-
-    // Trigger the error condition
-    shouldTriggerError = true;
-
-    // Rapid speed changes that might cause loading issues
-    for (let i = 0; i < 5; i++) {
-      fireEvent.click(speedButton);
-      await new Promise((resolve) => setTimeout(resolve, 5));
+    for (let i = 1; i <= 3; i++) {
+      fireEvent.ended(audioElement());
+      // eslint-disable-next-line no-loop-func
+      await waitFor(() => expect(playing()).toBe(paragraphs[i].text));
     }
+    // Going back a few paragraphs needs no new request.
+    expect(URL.revokeObjectURL).not.toHaveBeenCalledWith(first);
 
-    // Wait for any async errors to be logged
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    // Check for the specific error pattern
-    const errorCalls = consoleErrorSpy.mock.calls;
-    const hasAudioLoadingError = errorCalls.some((call) =>
-      call.some(
-        (arg) => typeof arg === "string" && arg.includes("Audio loading error")
-      )
-    );
-
-    if (hasAudioLoadingError) {
-      console.log("Successfully reproduced the audio loading error!");
-      console.log(
-        "Error calls:",
-        errorCalls.filter((call) =>
-          call.some(
-            (arg) =>
-              typeof arg === "string" && arg.includes("Audio loading error")
-          )
-        )
-      );
-    }
-
-    // This test documents the error - in a real fix, we'd expect no errors
-    console.log(
-      `Audio loading errors detected: ${hasAudioLoadingError ? "YES" : "NO"}`
-    );
-
-    consoleErrorSpy.mockRestore();
-  });
-
-  test("reproduces blob URL error when audio plays to completion", async () => {
-    // Spy on console.error to catch the blob URL error
-    const consoleErrorSpy = jest
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-
-    // Also spy on URL.revokeObjectURL to track cleanup
-    const revokeObjectURLSpy = jest.spyOn(URL, "revokeObjectURL");
-
-    render(
-      <AudioPlayer
-        paragraphs={mockParagraphs}
-        currentParagraphIndex={0}
-        onParagraphChange={onParagraphChange}
-        onClose={onClose}
-        isVisible={true}
-      />
-    );
-
-    // Wait for audio to be loaded
-    await waitFor(() => {
-      expect(screen.getByTestId("play-button")).not.toBeDisabled();
-    });
-
-    // Start playing
-    fireEvent.click(screen.getByTestId("play-button"));
-    await waitFor(() => {
-      expect(mockPlay).toHaveBeenCalled();
-    });
-
-    // Get the audio element
-    // eslint-disable-next-line testing-library/no-node-access
-    const audioElement = document.querySelector("audio") as HTMLAudioElement;
-    expect(audioElement).toBeInTheDocument();
-
-    // Verify audio has a blob URL
-    expect(audioElement.src).toMatch(/^blob:/);
-    const originalBlobUrl = audioElement.src;
-
-    // Simulate audio ending - this should trigger the onEnded handler
-    fireEvent.ended(audioElement);
-
-    // Wait for the component to process the ended event and auto-advance
-    await waitFor(
-      () => {
-        expect(onParagraphChange).toHaveBeenCalledWith(1);
-      },
-      { timeout: 2000 }
-    ); // Increase timeout to account for setTimeout in handleNext
-
-    // Wait a bit more for any async cleanup to complete
-    await new Promise((resolve) => setTimeout(resolve, 10));
-
-    // Verify that URL.revokeObjectURL was called to clean up the blob
-    expect(revokeObjectURLSpy).toHaveBeenCalledWith(originalBlobUrl);
-
-    // Check console errors - with our fix, there should be no blob-related errors
-    const errorCalls = consoleErrorSpy.mock.calls;
-    const hasBlobError = errorCalls.some((call) =>
-      call.some(
-        (arg) =>
-          typeof arg === "string" &&
-          arg.includes("blob:") &&
-          arg.includes("ERR_FILE_NOT_FOUND")
-      )
-    );
-
-    // With our fix, there should be no blob URL errors
-    expect(hasBlobError).toBe(false);
-
-    // Log any errors for debugging (should only be React warnings, not blob errors)
-    if (errorCalls.length > 0) {
-      console.log(
-        "Console errors detected (should not include blob errors):",
-        errorCalls.filter(
-          (call) =>
-            !call.some(
-              (arg) =>
-                typeof arg === "string" && arg.includes("ReactDOMTestUtils.act")
-            )
-        )
-      );
-    }
-
-    consoleErrorSpy.mockRestore();
-    revokeObjectURLSpy.mockRestore();
+    fireEvent.ended(audioElement());
+    await waitFor(() => expect(playing()).toBe(paragraphs[4].text));
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(first);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalledWith(audioElement().src);
   });
 
   test("prevents audio loading errors during paragraph changes", async () => {
-    // Spy on console.error to catch audio loading errors
-    const consoleErrorSpy = jest
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-    const consoleWarnSpy = jest
-      .spyOn(console, "warn")
-      .mockImplementation(() => {});
+    const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    const playing = numberBlobUrls();
+    render(<Page />);
+    await waitFor(() => expect(playing()).toBe(mockParagraphs[0].text));
 
-    render(
-      <AudioPlayer
-        paragraphs={mockParagraphs}
-        currentParagraphIndex={0}
-        onParagraphChange={onParagraphChange}
-        onClose={onClose}
-        isVisible={true}
-      />
-    );
-
-    // Wait for initial audio to load
-    await waitFor(() => {
-      expect(screen.getByTestId("play-button")).not.toBeDisabled();
-    });
-
-    console.log("Testing paragraph changes to prevent audio loading errors...");
-
-    // Start playing
-    fireEvent.click(screen.getByTestId("play-button"));
-    await waitFor(() => {
-      expect(mockPlay).toHaveBeenCalled();
-    });
-
-    // Simulate rapid paragraph changes while audio is playing
+    // Faster than the audio can load
     for (let i = 0; i < 3; i++) {
-      console.log(`Paragraph change ${i + 1}`);
-
-      // Change to next paragraph
-      // eslint-disable-next-line testing-library/no-node-access
-      const nextButton = screen.getByTestId("skip-next-icon").closest("button");
-      if (nextButton && !nextButton.hasAttribute("disabled")) {
-        fireEvent.click(nextButton);
-
-        // Wait for paragraph change
-        await waitFor(() => {
-          expect(onParagraphChange).toHaveBeenCalled();
-        });
-
-        // Wait for new audio to load
-        await waitFor(
-          () => {
-            const playButton = screen.getByTestId("play-button");
-            return !playButton.hasAttribute("disabled");
-          },
-          { timeout: 2000 }
-        );
-
-        // Try to play immediately after paragraph change
-        const playButton = screen.getByTestId("play-button");
-        fireEvent.click(playButton);
-
-        // Small delay to let any errors surface
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
+      fireEvent.click(screen.getByLabelText("Next paragraph"));
     }
 
-    // Wait for any async errors to be logged
-    await new Promise((resolve) => setTimeout(resolve, 200));
-
-    // Check for audio loading errors
-    const errorCalls = consoleErrorSpy.mock.calls;
-    const warnCalls = consoleWarnSpy.mock.calls;
-
-    const audioLoadingErrors = errorCalls.filter((call) =>
-      call.some(
-        (arg) => typeof arg === "string" && arg.includes("Audio loading error")
-      )
-    );
-
-    const transientWarnings = warnCalls.filter((call) =>
-      call.some(
-        (arg) =>
-          typeof arg === "string" &&
-          arg.includes("Audio loading failed during paragraph change")
-      )
-    );
-
-    console.log("\n--- Error Analysis ---");
-    console.log(`Audio loading errors: ${audioLoadingErrors.length}`);
-    console.log(`Transient warnings: ${transientWarnings.length}`);
-
-    if (audioLoadingErrors.length > 0) {
-      console.log("Audio loading errors detected:");
-      audioLoadingErrors.forEach((error, index) => {
-        console.log(`${index + 1}.`, error);
-      });
-    }
-
-    // With our fixes, there should be no audio loading errors
-    // Transient warnings are acceptable as they indicate graceful handling
-    expect(audioLoadingErrors.length).toBe(0);
-
-    console.log(
-      "✓ No audio loading errors during paragraph changes - fix successful!"
-    );
-
+    await waitFor(() => expect(playing()).toBe(mockParagraphs[3].text));
+    await pause(200);
+    expect(playing()).toBe(mockParagraphs[3].text);
+    expect(screen.getByTestId("pause-icon")).toBeInTheDocument();
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
     consoleErrorSpy.mockRestore();
-    consoleWarnSpy.mockRestore();
   });
 
-  // Test for real API call scenario - Chapter 2555 of Shadow Slave (beyond chapter limit)
-  test("handles chapter 2555 of Shadow Slave with real API call and triggers onChapterComplete", async () => {
-    jest.setTimeout(30000); // Extended timeout for real API calls
-
-    let realChapterContent;
-    let mockOnChapterComplete = jest.fn();
-    let mockOnParagraphChange = jest.fn();
-    let mockOnClose = jest.fn();
-
-    try {
-      // Make real API call to fetch chapter 2555 of Shadow Slave
-      realChapterContent = await fetchChapterContent("Shadow Slave", 2555);
-      console.log(
-        `Fetched chapter ${realChapterContent.chapterNumber} with ${realChapterContent.content.length} content items`
-      );
-      console.log(
-        "Sample content:",
-        realChapterContent.content[0]?.substring(0, 100) + "..."
-      );
-
-      // Verify this is beyond the chapter limit (the API may return mock content)
-      // For chapters beyond the limit, we expect limited content
-      expect(realChapterContent.content.length).toBeGreaterThan(0);
-      expect(realChapterContent.chapterNumber).toBe(2555);
-    } catch (error) {
-      console.log("API not available, skipping real API test");
-      // Skip test if API is not available
-      return;
-    }
-
-    // Convert content to paragraph objects like in ChapterContentPage
-    const paragraphObjects = realChapterContent.content
-      .map((text, index) => ({
-        id: index + 1,
-        text: text.trim(),
-        isDialogue: false, // Assume non-dialogue for test
-      }))
-      .filter((p) => p.text.length > 0);
-
-    // Create a mock that will simulate audio completion for the last paragraph
-    mockTTSService.generateDualVoiceTTS.mockImplementation(
-      async (text: string) => {
-        const mockBlob = new Blob(["short audio data"], { type: "audio/mpeg" });
-        return {
-          success: true,
-          audioBlob: mockBlob,
-          audioUrl: `blob:http://localhost:3000/${mockBlob.size}`,
-        };
-      }
-    );
-
-    // Render AudioPlayer with the converted paragraph objects
+  // Was a call to the production backend that passed whenever it failed.
+  test("the last chapter of a book ends the listening", async () => {
+    const paragraphs = createShortMockParagraphs(2);
     render(
-      <AudioPlayer
-        paragraphs={paragraphObjects}
-        currentParagraphIndex={0}
-        onParagraphChange={mockOnParagraphChange}
-        onClose={mockOnClose}
-        onChapterComplete={mockOnChapterComplete}
-        hasNextChapter={true}
-        isVisible={true}
+      <Page
+        paragraphs={paragraphs}
+        chapterName="Chapter 2555"
+        currentChapterNumber={2555}
+        lastChapterNumber={2555}
       />
     );
+    await waitFor(() => expect(mockPlay).toHaveBeenCalled());
+    fireEvent.ended(audioElement()); // the title
+    fireEvent.ended(audioElement());
+    expect(onParagraphChange.mock.calls).toEqual([[1], [2]]);
+    expect(onChapterComplete).not.toHaveBeenCalled();
 
-    // Wait for initial load
-    await waitFor(() => {
-      expect(screen.getByTestId("play-arrow-icon")).toBeInTheDocument();
-    });
-
-    // Start playing audio
-    const playButton = screen.getByTestId("play-arrow-icon");
-    fireEvent.click(playButton);
-
-    // Wait for audio to be ready
-    await waitFor(() => {
-      expect(mockPlay).toHaveBeenCalled();
-    });
-
-    // Simulate advancing through both paragraphs quickly
-    for (let i = 0; i < paragraphObjects.length; i++) {
-      // Get the next button and click it to advance
-      const nextButton = screen.getByTestId("skip-next-icon");
-      fireEvent.click(nextButton);
-
-      await waitFor(() => {
-        expect(mockOnParagraphChange).toHaveBeenCalledWith(i + 1);
-      });
-    }
-
-    // Simulate the audio ending for the last paragraph to trigger onChapterComplete
-    // This simulates what happens when the last paragraph's audio finishes playing
-    await waitFor(
-      () => {
-        // Since we advanced past the last paragraph, onChapterComplete should be called
-        expect(mockOnChapterComplete).toHaveBeenCalled();
-      },
-      { timeout: 5000 }
-    );
-
-    console.log(
-      "✓ Chapter 2555 test completed - onChapterComplete was triggered successfully"
-    );
-
-    // Verify the paragraph structure
-    expect(paragraphObjects[0]).toHaveProperty("id");
-    expect(paragraphObjects[0]).toHaveProperty("text");
-    expect(paragraphObjects[0]).toHaveProperty("isDialogue");
-
-    // Verify that both paragraphs have content
-    expect(paragraphObjects[0].text.length).toBeGreaterThan(0);
-    expect(paragraphObjects[1].text.length).toBeGreaterThan(0);
+    // hasNextChapter is true here: the chapter numbers win.
+    fireEvent.ended(audioElement());
+    expect(onChapterComplete).not.toHaveBeenCalled();
+    expect(screen.getByTestId("play-arrow-icon")).toBeInTheDocument();
   });
 });

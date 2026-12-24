@@ -9,7 +9,7 @@ import {
   DualVoiceTtsRequest,
   ApiResponse,
 } from "../types";
-import { clearUserSession, getToken } from "../utils/config";
+import { clearUserSession, getToken, SESSION_EXPIRED } from "../utils/config";
 
 // Python backend (a GCP e2 instance) — the only server the web app talks to.
 // REACT_APP_API_BASE_URL overrides it for local development
@@ -397,6 +397,8 @@ api.interceptors.response.use(
     // page where every request fails. The backend uses 401 (never 403) for
     // all of those cases so this single branch catches them.
     if (error.response?.status === 401) {
+      // progressSync keeps the unsaved reading place for the next sign-in.
+      window.dispatchEvent(new Event(SESSION_EXPIRED));
       clearUserSession();
       if (window.location.pathname !== "/login") {
         window.location.assign("/login");

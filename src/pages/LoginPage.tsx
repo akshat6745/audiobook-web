@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { googleSignIn, loginUser, registerUser } from "../services/api";
+import { progressSync } from "../services/progressSync";
 import { getCurrentUsername, setSession } from "../utils/config";
 import LoadingSpinner from "../components/LoadingSpinner";
 import GoogleButton from "../components/GoogleButton";
@@ -45,6 +46,7 @@ const LoginPage: React.FC = () => {
           throw new Error("Sign in failed. Please try again.");
         }
         setSession(result.username ?? username, token);
+        void progressSync.resumeHeld();
         navigate("/novels");
       } else {
         await registerUser(username, password);
@@ -72,6 +74,7 @@ const LoginPage: React.FC = () => {
         throw new Error("Couldn't sign in with Google. Please try again.");
       }
       setSession(result.username, token);
+      void progressSync.resumeHeld();
       navigate("/novels");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't sign in with Google");

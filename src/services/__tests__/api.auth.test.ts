@@ -77,6 +77,22 @@ describe("response interceptor", () => {
     expect(localStorage.getItem("audiobook_username")).toBeNull();
   });
 
+  it("announces the expiry while the account's name is still known", async () => {
+    localStorage.setItem("audiobook_access_token", "expired");
+    localStorage.setItem("audiobook_username", "Akshat");
+    const names: Array<string | null> = [];
+    const heard = () => names.push(localStorage.getItem("audiobook_username"));
+    window.addEventListener("audiobook:session-expired", heard);
+    const api = loadApi();
+
+    for (const status of [503, 401]) {
+      await runResponseError(api, { response: { status, data: {} } });
+    }
+    window.removeEventListener("audiobook:session-expired", heard);
+
+    expect(names).toEqual(["Akshat"]);
+  });
+
   it("leaves the session alone on other errors", async () => {
     localStorage.setItem("audiobook_access_token", "still-good");
     localStorage.setItem("audiobook_username", "Akshat");

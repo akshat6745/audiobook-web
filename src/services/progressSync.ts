@@ -1,5 +1,5 @@
-import { API_BASE_URL, saveUserProgress } from "./api";
-import { getToken } from "../utils/config";
+import { API_BASE_URL, fetchUserProgressForNovel, saveUserProgress } from "./api";
+import { getCurrentUsername, getToken, SESSION_EXPIRED } from "../utils/config";
 import { isTransient } from "../utils/retry";
 
 /**
@@ -35,6 +35,9 @@ export const parseServerTime = (raw?: string | null): number | null => {
 
 const WRITE_INTERVAL_MS = 10_000;
 
+/** Unsaved places of an expired session, for the same account's next sign-in. */
+const HELD_KEY = "audiobook_unsaved_places";
+
 export const retryDelayMs = (failures: number) =>
   Math.min(15_000 * 2 ** Math.max(0, failures - 1), 300_000);
 
@@ -49,7 +52,8 @@ const isRetryable = (err: any) =>
  *  - leaving the tab sends anything pending (keepalive, survives unload),
  *  - a failed write stays queued and retries with backoff,
  *  - a newer write from another device (server clock) beats a stale queued one.
- * Nothing is stored in localStorage.
+ * Nothing is stored in localStorage; only an expired session leaves its unsaved
+ * places in sessionStorage until the next sign-in in this tab.
  */
 class ProgressSync {
   /** Waiting for its turn to be sent. */
@@ -251,6 +255,61 @@ class ProgressSync {
   }
 
   /**
+   * The session expired (call it before the username is cleared): the server
+   * takes nothing more until the reader signs in again, on a freshly loaded
+   * page, so the unsaved places wait in this tab.
+   */
+  holdForSignIn() {
+    const username = getCurrentUsername();
+    if (!username || this.latest.size === 0) return;
+    try {
+      sessionStorage.setItem(
+        HELD_KEY,
+        JSON.stringify({ username, places: Array.from(this.latest.entries()) })
+      );
+    } catch {
+      /* storage is blocked: the last few seconds are lost */
+    }
+  }
+
+  /** Signed in: save what that account's expired session couldn't, unless
+   * another device has moved on since. Another account's places are dropped. */
+  async resumeHeld(): Promise<void> {
+    let held: { username: string; places: [string, Unsaved][] } | null = null;
+    try {
+      held = JSON.parse(sessionStorage.getItem(HELD_KEY) ?? "null");
+      sessionStorage.removeItem(HELD_KEY);
+    } catch {
+      /* unreadable: nothing to resume */
+    }
+    if (!held || held.username !== getCurrentUsername()) return;
+    await Promise.all(
+      held.places.map(async ([novel, item]) => {
+        if (this.latest.has(novel)) return;
+        this.latest.set(novel, item);
+        try {
+          const server = await fetchUserProgressForNovel(novel);
+          if (this.latest.get(novel) !== item) return; // read on meanwhile
+          const place = server && {
+            chapter: server.lastChapterRead,
+            paragraph: server.lastParagraphIndex ?? null,
+          };
+          if (place && this.reconcile(novel, place, parseServerTime(server.lastReadDate))) return;
+        } catch (err: any) {
+          if (this.latest.get(novel) !== item) return;
+          // Without knowing what the server has, an old place must not replace it.
+          if ((err?.response?.status ?? err?.status) !== 404) {
+            this.clearPending(novel);
+            return;
+          }
+        }
+        this.pending.set(novel, item);
+        await this.send(novel);
+      })
+    );
+  }
+
+  /**
    * Signing out (call it before the token is cleared): send the last place
    * under this account, then forget everything, so nothing is written to the
    * account that signs in next.
@@ -272,6 +331,7 @@ class ProgressSync {
 export const progressSync = new ProgressSync();
 
 if (typeof window !== "undefined") {
+  window.addEventListener(SESSION_EXPIRED, () => progressSync.holdForSignIn());
   window.addEventListener("pagehide", () => progressSync.flushOnExit());
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") progressSync.flushOnExit();

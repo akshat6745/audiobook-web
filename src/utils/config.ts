@@ -39,6 +39,9 @@ export const STORAGE_KEYS = {
   SPEAKER_NAMES: "audiobook_speaker_names",
 };
 
+/** Window event: the server refused the token, and the session is about to be cleared. */
+export const SESSION_EXPIRED = "audiobook:session-expired";
+
 // Session management.
 //
 // The access token is what proves identity — every user-scoped endpoint

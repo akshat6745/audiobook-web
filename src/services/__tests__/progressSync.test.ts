@@ -1,7 +1,9 @@
 import { parseServerTime, retryDelayMs } from "../progressSync";
 
 const mockSave = jest.fn();
+const mockPlace = jest.fn();
 jest.mock("../api", () => ({
+  fetchUserProgressForNovel: (...args: any[]) => mockPlace(...args),
   API_BASE_URL: "http://test",
   saveUserProgress: (...args: any[]) => mockSave(...args),
 }));
@@ -276,4 +278,74 @@ test("signing out sends the last place under the old account and leaves nothing 
   await flushPromises();
   expect(mockSave).toHaveBeenCalledTimes(1);
   expect(sync.unsaved("wok")).toBeUndefined();
+});
+
+describe("a session that expires mid-listen", () => {
+  const signIn = (name: string) => {
+    localStorage.setItem("audiobook_username", name);
+    localStorage.setItem("audiobook_access_token", "tok");
+  };
+  // Heard up to 4/7, saved up to 4/1; then the server refuses the token, and
+  // the page reloads at the sign-in screen: a new module with empty queues.
+  const expire = async () => {
+    jest.setSystemTime(Date.UTC(2026, 10, 30, 8, 0, 0));
+    signIn("Ann");
+    const before = load();
+    before.recordParagraph("wok", 4, 1);
+    await flushPromises();
+    before.recordParagraph("wok", 4, 7);
+    window.dispatchEvent(new Event("audiobook:session-expired"));
+    localStorage.clear();
+    window.dispatchEvent(new Event("audiobook:session-expired")); // a second refused request
+    before.endSession();
+    mockSave.mockClear();
+    return load();
+  };
+  const serverHas = (paragraph: number, time: string) =>
+    mockPlace.mockResolvedValue({ lastChapterRead: 4, lastParagraphIndex: paragraph, lastReadDate: time });
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    (global as any).fetch = jest.fn().mockResolvedValue({ ok: false, status: 401 });
+  });
+  afterEach(() => { sessionStorage.clear(); localStorage.clear(); });
+
+  test("the last place is saved after signing in again, once", async () => {
+    const sync = await expire();
+    serverHas(1, "2026-11-30 07:59:58");
+    signIn("Ann");
+    await sync.resumeHeld();
+    expect(mockSave.mock.calls).toEqual([["wok", 4, 7]]);
+    await sync.resumeHeld();
+    expect(mockSave).toHaveBeenCalledTimes(1);
+  });
+
+  test("nothing goes to another account", async () => {
+    const sync = await expire();
+    serverHas(1, "2026-11-30 07:59:58");
+    signIn("Bob");
+    await sync.resumeHeld();
+    signIn("Ann");
+    await sync.resumeHeld();
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(sync.unsaved("wok")).toBeUndefined();
+  });
+
+  test("a phone that read on meanwhile wins", async () => {
+    const sync = await expire();
+    serverHas(30, "2026-11-30 08:30:00");
+    signIn("Ann");
+    await sync.resumeHeld();
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(sync.unsaved("wok")).toBeUndefined();
+  });
+
+  test("without the server's place, the old one isn't written blindly", async () => {
+    const sync = await expire();
+    mockPlace.mockRejectedValue(Object.assign(new Error("busy"), { status: 503 }));
+    signIn("Ann");
+    await sync.resumeHeld();
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(sync.unsaved("wok")).toBeUndefined();
+  });
 });

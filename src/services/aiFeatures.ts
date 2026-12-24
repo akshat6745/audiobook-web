@@ -1,15 +1,34 @@
 import { useEffect, useState } from "react";
 import { AiStatus, fetchAiStatus } from "./api";
+import { isTransient } from "../utils/retry";
 
-// One /ai/status call per page load.
+const NOTHING: AiStatus = { features: [], plan: "free", askDailyLimit: null, freeAsksLeft: null };
+
+// One answered /ai/status call per page load.
 let statusOnce: Promise<AiStatus> | null = null;
+let session = 0; // changes on reset, so nobody asks again for an account that left
 
-export const aiStatus = () => (statusOnce ??= fetchAiStatus());
+/** Asks until the server answers: one failed check must not hide Ask until a reload. */
+const load = async (): Promise<AiStatus> => {
+  const mine = session;
+  for (let wait = 3000; ; wait = Math.min(wait * 2, 300_000)) {
+    try {
+      return await fetchAiStatus();
+    } catch (err) {
+      if (!isTransient(err)) return NOTHING; // e.g. a server without AI
+      await new Promise((r) => setTimeout(r, wait));
+      if (mine !== session) return NOTHING;
+    }
+  }
+};
+
+export const aiStatus = () => (statusOnce ??= load());
 
 export const aiFeatures = () => aiStatus().then((s) => s.features);
 
 /** Exposed for tests. */
 export const resetAiFeatures = () => {
+  session++;
   statusOnce = null;
 };
 

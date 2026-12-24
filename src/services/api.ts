@@ -262,19 +262,15 @@ export interface AiStatus {
   freeAsksLeft?: number | null; // free accounts: free questions left today; null on Pro or an old server
 }
 
-/** What the server offers this account; no features when AI is off (or the call fails). */
+/** What the server offers this account; no features when AI is off. Throws when the call fails. */
 export const fetchAiStatus = async (): Promise<AiStatus> => {
-  try {
-    const { data } = await api.get("/ai/status");
-    return {
-      features: data?.features ?? [],
-      plan: data?.plan === "pro" ? "pro" : "free",
-      askDailyLimit: typeof data?.ask_daily_limit === "number" ? data.ask_daily_limit : null,
-      freeAsksLeft: typeof data?.free_asks_left === "number" ? data.free_asks_left : null,
-    };
-  } catch {
-    return { features: [], plan: "free", askDailyLimit: null, freeAsksLeft: null };
-  }
+  const { data } = await api.get("/ai/status");
+  return {
+    features: data?.features ?? [],
+    plan: data?.plan === "pro" ? "pro" : "free",
+    askDailyLimit: typeof data?.ask_daily_limit === "number" ? data.ask_daily_limit : null,
+    freeAsksLeft: typeof data?.free_asks_left === "number" ? data.free_asks_left : null,
+  };
 };
 
 export interface AiAnalysisEntry {

@@ -85,6 +85,45 @@ test("hidden when the server has Ask off", async () => {
   expect(container).toBeEmptyDOMElement();
 });
 
+describe("when the first check fails", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+  const later = (ms: number) => act(async () => { jest.advanceTimersByTime(ms); });
+  const on = { features: ["ask"], plan: "pro" as const, askDailyLimit: 10 };
+
+  test("Ask appears once the server answers", async () => {
+    mocked.fetchAiStatus
+      .mockRejectedValueOnce(new Error("Network Error"))
+      .mockRejectedValueOnce(Object.assign(new Error("restarting"), { status: 503 }))
+      .mockResolvedValue(on);
+    render(<AskPanel novelName="book" />);
+    await later(0);
+    await later(3000);
+    expect(screen.queryByLabelText("Your question")).not.toBeInTheDocument();
+    await later(6000);
+    expect(screen.getByLabelText("Your question")).toBeInTheDocument();
+    expect(mocked.fetchAiStatus).toHaveBeenCalledTimes(3);
+  });
+
+  test("a server without AI is asked once", async () => {
+    mocked.fetchAiStatus.mockRejectedValue(Object.assign(new Error("Not Found"), { status: 404 }));
+    const { container } = render(<AskPanel novelName="book" />);
+    await later(0);
+    await later(60_000);
+    expect(mocked.fetchAiStatus).toHaveBeenCalledTimes(1);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  test("logging out ends the checks", async () => {
+    mocked.fetchAiStatus.mockRejectedValue(new Error("Network Error"));
+    render(<AskPanel novelName="book" />);
+    await later(0);
+    resetAiFeatures();
+    await later(60_000);
+    expect(mocked.fetchAiStatus).toHaveBeenCalledTimes(1);
+  });
+});
+
 test("a Pro-only plan shows Ask as a Pro feature, with no question box", async () => {
   mocked.fetchAiStatus.mockResolvedValue({ features: ["recap", "ask"], plan: "free", askDailyLimit: 0, freeAsksLeft: 0 });
   render(<AskPanel novelName="book" />);

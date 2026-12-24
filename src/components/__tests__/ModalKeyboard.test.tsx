@@ -8,11 +8,13 @@ import FeedbackButton from "../FeedbackButton";
 import Navigation from "../Navigation";
 import SpeakerNamesMenu from "../SpeakerNamesMenu";
 import StoryPanel from "../StoryPanel";
+import { resetAiFeatures } from "../../services/aiFeatures";
 
 jest.mock("../../services/api", () => ({
   API_BASE_URL: "http://test",
   uploadEpub: jest.fn(),
   sendFeedback: jest.fn(),
+  fetchAiStatus: async () => ({ features: ["ask"], plan: "pro", askDailyLimit: 10 }),
   fetchMe: async () => ({ googleLinked: false }),
 }));
 
@@ -46,6 +48,20 @@ test.each([
   fireEvent.keyDown(document.activeElement!, { key: "Escape" });
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(button).toHaveFocus();
+});
+
+test("Tab goes round the visible controls of the sheet, not into the tab that isn't shown", async () => {
+  resetAiFeatures();
+  const facts = [{ ...cast[0], facts: ["Hears a voice"] }];
+  render(<StoryPanel novelName="b" askOn cast={facts} variant="sheet" />);
+  await userEvent.click(screen.getByRole("button", { name: "Ask the book" }));
+  const question = await screen.findByLabelText("Your question"); // Ask is off until something is typed
+  const first = screen.getByRole("tab", { name: "Ask" });
+  first.focus();
+  await userEvent.tab({ shift: true });
+  expect(question).toHaveFocus();
+  await userEvent.tab();
+  expect(first).toHaveFocus();
 });
 
 test("Escape closes the account menu and the speaker-names box, back to their buttons", async () => {

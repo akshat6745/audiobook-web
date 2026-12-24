@@ -33,7 +33,8 @@ const ModalBox: React.FC<ModalBoxProps> = ({ onClose, className = "", children, 
         e.stopPropagation(); // a menu underneath stays open
         close.current();
       } else if (e.key === "Tab") {
-        const all = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE));
+        // Not what a closed tab inside the box hides: it can't take focus.
+        const all = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((c) => !c.closest(".hidden"));
         const at = all.indexOf(document.activeElement as HTMLElement);
         if (!all.length) e.preventDefault();
         else if (e.shiftKey ? at <= 0 : at === all.length - 1 || !el.contains(document.activeElement)) {

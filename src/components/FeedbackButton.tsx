@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import { FeedbackKind, sendFeedback } from "../services/api";
+import ModalBox from "./ModalBox";
 
 const KINDS: { value: FeedbackKind; label: string }[] = [
   { value: "bug", label: "Something's broken" },
@@ -22,13 +23,6 @@ const FeedbackButton: React.FC = () => {
     setSent(false);
     setError(null);
   };
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,9 +50,8 @@ const FeedbackButton: React.FC = () => {
       </button>
       {/* On the body: the top bar's blur would otherwise hold a fixed box inside it. */}
       {open && createPortal(
-        <div
-          role="dialog"
-          aria-modal="true"
+        <ModalBox
+          onClose={close}
           aria-labelledby="feedback-title"
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4"
           onClick={close}
@@ -133,7 +126,7 @@ const FeedbackButton: React.FC = () => {
               )}
             </div>
           </form>
-        </div>,
+        </ModalBox>,
         document.body
       )}
     </>

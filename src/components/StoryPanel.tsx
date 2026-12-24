@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import AskPanel from "./AskPanel";
 import CastPanel from "./CastPanel";
+import ModalBox from "./ModalBox";
 import { CastMember } from "../services/api";
 
 type Tab = "ask" | "cast";
@@ -82,18 +83,23 @@ const StoryPanel: React.FC<StoryPanelProps> = ({
 
   return (
     <>
-      {!open && (
-        <button
-          onClick={() => setOpen(true)}
-          className={`fixed right-5 z-40 rounded-full bg-lamp-primary px-5 py-3 text-sm font-semibold text-lamp-onPrimary shadow-[0_12px_30px_-8px_rgba(232,182,107,0.45)] ${buttonClassName}`}
-        >
-          {askOn ? "Ask the book" : "Characters"}
-        </button>
-      )}
+      {/* Kept while the sheet is open, so that closing gives it focus back */}
+      <button
+        onClick={() => setOpen(true)}
+        className={`${open ? "invisible " : ""}fixed right-5 z-40 rounded-full bg-lamp-primary px-5 py-3 text-sm font-semibold text-lamp-onPrimary shadow-[0_12px_30px_-8px_rgba(232,182,107,0.45)] ${buttonClassName}`}
+      >
+        {askOn ? "Ask the book" : "Characters"}
+      </button>
       {open && (
         <div className="fixed inset-0 z-[60] flex items-end justify-center">
           <div className="absolute inset-0 bg-black/60" onClick={() => setOpen(false)} />
-          <div className="relative flex h-[75vh] w-full max-w-lg flex-col p-3">{body}</div>
+          <ModalBox
+            onClose={() => setOpen(false)}
+            aria-label={askOn ? "Ask the book" : "Characters"}
+            className="relative flex h-[75vh] w-full max-w-lg flex-col p-3"
+          >
+            {body}
+          </ModalBox>
         </div>
       )}
     </>

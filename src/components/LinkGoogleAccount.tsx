@@ -3,6 +3,7 @@ import { fetchMe, linkGoogleAccount } from "../services/api";
 import { getCurrentUsername } from "../utils/config";
 import { GOOGLE_CLIENT_ID } from "../services/googleIdentity";
 import GoogleButton from "./GoogleButton";
+import ModalBox from "./ModalBox";
 
 /**
  * Lets a signed-in password account add Google as a second way in.
@@ -98,9 +99,8 @@ const LinkGoogleAccount: React.FC = () => {
       </button>
 
       {open && (
-        <div
-          role="dialog"
-          aria-modal="true"
+        <ModalBox
+          onClose={close}
           aria-labelledby="link-google-title"
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4"
           onClick={close}
@@ -142,7 +142,7 @@ const LinkGoogleAccount: React.FC = () => {
               </button>
             </div>
           </div>
-        </div>
+        </ModalBox>
       )}
     </>
   );

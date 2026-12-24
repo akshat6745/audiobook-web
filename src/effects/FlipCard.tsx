@@ -16,6 +16,9 @@ const FlipCard: React.FC<{
   const on = useFx("flip");
   const [flipped, setFlipped] = useState(false);
   const tiltRef = useRef<HTMLDivElement>(null);
+  // Which side was up when a press began: the press itself focuses the cover,
+  // which turns it, and the click that follows must not turn it straight back.
+  const atPress = useRef<boolean | null>(null);
 
   if (!on) {
     return (
@@ -42,8 +45,8 @@ const FlipCard: React.FC<{
       className="group relative"
       style={{ perspective: 1000 }}
       onPointerEnter={(e) => e.pointerType === "mouse" && setFlipped(true)}
-      onPointerLeave={() => {
-        setFlipped(false);
+      onPointerLeave={(e) => {
+        if (e.pointerType === "mouse") setFlipped(false); // a finger always leaves
         resetTilt();
       }}
       onPointerMove={onMove}
@@ -66,7 +69,13 @@ const FlipCard: React.FC<{
             aria-label={`${label}: show details`}
             className="block w-full text-left"
             style={{ backfaceVisibility: "hidden" }}
-            onClick={() => setFlipped((f) => !f)}
+            onPointerDown={() => {
+              atPress.current = flipped;
+            }}
+            onClick={() => {
+              setFlipped(!(atPress.current ?? flipped));
+              atPress.current = null;
+            }}
           >
             {front}
           </button>

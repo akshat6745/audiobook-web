@@ -95,6 +95,17 @@ describe("LoginPage sign-in", () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
+  it("keeps the cursor in the password box when the password is wrong", async () => {
+    mockLoginUser.mockRejectedValue(new Error("Invalid username or password"));
+    renderLogin();
+    await userEvent.type(screen.getByPlaceholderText("Enter your username"), "Akshat");
+    await userEvent.type(screen.getByPlaceholderText("Enter your password"), "gibberish{enter}");
+    // A disabled box loses focus in a browser (not in jsdom).
+    expect(screen.getByPlaceholderText("Enter your password")).toBeEnabled();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Invalid username or password");
+    expect(mockLoginUser).toHaveBeenCalledTimes(1);
+  });
+
   it("does NOT sign in when the backend is unreachable", async () => {
     // An unavailable API must fail closed, not fall back to a fake session.
     mockLoginUser.mockRejectedValue(new Error("Network Error"));

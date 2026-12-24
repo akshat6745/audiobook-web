@@ -90,7 +90,8 @@ const ChapterContent: React.FC<ChapterContentProps> = ({
     "aria-label": label,
     "aria-current": activeParagraphIndex === index ? ("true" as const) : undefined,
     onKeyDown: (e: React.KeyboardEvent) => {
-      if (e.key === "Enter" || e.key === " ") {
+      // With the player open, Space is its play/pause key and Enter picks.
+      if (e.key === "Enter" || (e.key === " " && activeProgress === undefined)) {
         e.preventDefault();
         onParagraphClick(index);
       }

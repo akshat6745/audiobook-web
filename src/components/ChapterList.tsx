@@ -300,7 +300,14 @@ const ChapterList: React.FC<ChapterListProps> = ({
               <div
                 key={`${chapter.chapterNumber}-${chapter.chapterTitle}`}
                 onClick={() => onChapterClick(chapter)}
-                className="group relative overflow-hidden glass rounded-xl p-6 cursor-pointer transition-all duration-300 hover:scale-[1.02] hover:shadow-glow border border-slate-700/30 hover:border-primary-500/30 animate-slide-in-right"
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" && e.key !== " ") return;
+                  e.preventDefault();
+                  onChapterClick(chapter);
+                }}
+                className="focus-ring group relative overflow-hidden glass rounded-xl p-6 cursor-pointer transition-all duration-300 hover:scale-[1.02] hover:shadow-glow border border-slate-700/30 hover:border-primary-500/30 animate-slide-in-right"
                 style={{ animationDelay: `${(index + 1) * 0.1}s` }}
               >
                 {/* Background gradient on hover */}

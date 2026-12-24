@@ -25,6 +25,7 @@ const LoginPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     if (!username.trim() || !password.trim()) {
       setError("Please enter both username and password");
       return;
@@ -154,7 +155,7 @@ const LoginPage: React.FC = () => {
                     placeholder="Enter your username"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    disabled={loading}
+                    readOnly={loading}
                   />
                 </div>
               </div>
@@ -191,14 +192,14 @@ const LoginPage: React.FC = () => {
                     placeholder="Enter your password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    disabled={loading}
+                    readOnly={loading}
                   />
                 </div>
               </div>
             </div>
 
             {error && (
-              <div className="glass border border-red-500/30 bg-red-500/10 p-4 rounded-xl animate-shake">
+              <div role="alert" className="glass border border-red-500/30 bg-red-500/10 p-4 rounded-xl animate-shake">
                 <div className="flex items-center space-x-3">
                   <div className="w-6 h-6 bg-red-500/20 rounded-full flex items-center justify-center">
                     <svg

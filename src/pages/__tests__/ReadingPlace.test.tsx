@@ -238,6 +238,30 @@ test("picking a paragraph stops the recap, which would otherwise restart the cha
   resetAiFeatures();
 });
 
+test("after a click on a paragraph, Space pauses and arrows move, wherever the reading has got to", async () => {
+  open("book-n");
+  const clicked = await screen.findByText("Para one.");
+  fireEvent.click(clicked);
+  const button = await screen.findByTestId("play-button");
+  await pause(50);
+  clicked.focus(); // a click focuses it, and focus stays there as reading moves on
+  fireEvent.keyDown(clicked, { key: "ArrowRight" });
+  await waitFor(() => expect(screen.getByText("Para two of 3.").closest("p")).toHaveAttribute("aria-current", "true"));
+  await waitFor(() => expect(button).toHaveAccessibleName("Pause"));
+  fireEvent.keyDown(clicked, { key: " ", code: "Space" });
+  await waitFor(() => expect(button).toHaveAccessibleName("Play"));
+  expect(screen.getByText("Para two of 3.").closest("p")).toHaveAttribute("aria-current", "true");
+  fireEvent.keyDown(clicked, { key: "Enter", code: "Enter" });
+  await waitFor(() => expect(clicked).toHaveAttribute("aria-current", "true"));
+});
+
+test("closing the player gives focus to the button that opens it again", async () => {
+  open("book-o");
+  fireEvent.click(await screen.findByText("Para one."));
+  fireEvent.click(await screen.findByRole("button", { name: "Close player" }));
+  expect(screen.getByRole("button", { name: /Start Audio Playback|Resume listening here/ })).toHaveFocus();
+});
+
 test("jumping to the last chapter doesn't offer a next one", async () => {
   open("book-l");
   await screen.findByText(/Chapter 3 of 10/);
@@ -263,6 +287,7 @@ test("only one voice at a time: recap, chapter and answer silence each other", a
   fireEvent.click(await screen.findByText("Para three."));
   await waitFor(() => expect(speaking.size).toBe(1));
   const [chapter] = Array.from(speaking);
+  await pause(50); // play() has settled, as it has in a browser by the time sound is heard
 
   fireEvent.click(screen.getAllByRole("button", { name: /Listen$/ })[0]);
   await waitFor(() => expect(speaking.size === 1 && !speaking.has(chapter)).toBe(true));

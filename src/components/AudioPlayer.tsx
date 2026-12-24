@@ -716,13 +716,14 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
   // Keyboard: space = play/pause, ←/→ = paragraph. Only when nothing
   // interactive has focus, so typing and focused buttons behave normally.
+  // The paragraphs don't count: a click leaves focus on the one it picked.
   const keyHandlers = useRef({ handlePlay, handlePause, handlePrevious, handleNext, isPlaying });
   keyHandlers.current = { handlePlay, handlePause, handlePrevious, handleNext, isPlaying };
   useEffect(() => {
     if (!isVisible) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (t && t !== document.body && t.closest("input, select, textarea, button, a, [role=button], [contenteditable]")) return;
+      if (t && t !== document.body && !t.closest("[data-paragraph-index]") && t.closest("input, select, textarea, button, a, [role=button], [contenteditable]")) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const h = keyHandlers.current;
       if (e.code === "Space") {

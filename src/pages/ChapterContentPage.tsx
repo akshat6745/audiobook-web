@@ -71,6 +71,14 @@ const ChapterContentPage: React.FC = () => {
     number | null
   >(null);
   const [showAudioPlayer, setShowAudioPlayer] = useState(false);
+  // Closing it removes the focused Close button: the button that opens it again takes focus.
+  const [playerClosed, setPlayerClosed] = useState(false);
+  const startButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!playerClosed) return;
+    startButtonRef.current?.focus({ preventScroll: true });
+    setPlayerClosed(false);
+  }, [playerClosed]);
   const [isDownloading, setIsDownloading] = useState(false);
   const [speakerNames, setSpeakerNames] = useState(getSpeakerNamesOn);
   const [downloadError, setDownloadError] = useState(false);
@@ -1020,7 +1028,10 @@ const ChapterContentPage: React.FC = () => {
             paragraphs={paragraphs}
             currentParagraphIndex={getAudioPlayerIndex(activeParagraphIndex)}
             onParagraphChange={handleParagraphChange}
-            onClose={() => setShowAudioPlayer(false)}
+            onClose={() => {
+              setShowAudioPlayer(false);
+              setPlayerClosed(true);
+            }}
             isVisible={showAudioPlayer}
             onChapterComplete={handleChapterComplete}
             hasNextChapter={hasNextChapter()}
@@ -1043,6 +1054,7 @@ const ChapterContentPage: React.FC = () => {
       {!showAudioPlayer && paragraphs.length > 0 && (
         <div className={`px-4 pb-8 ${sideOn ? "lg:pr-[376px] xl:pr-4" : ""}`}>
           <button
+            ref={startButtonRef}
             onClick={startPlayback}
             className="mx-auto block w-full max-w-[680px] rounded-full bg-lamp-primary p-4 font-semibold text-lamp-onPrimary transition-transform hover:scale-[1.01] active:scale-[0.99]"
           >

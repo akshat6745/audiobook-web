@@ -52,7 +52,11 @@ const AskPanel: React.FC<AskPanelProps> = ({ novelName, variant = "panel", butto
   const player = useRef<HTMLAudioElement | null>(null);
   const bottom = useRef<HTMLDivElement | null>(null);
 
+  // Changes on every stop, so a voice that arrives after it stays silent.
+  const run = useRef(0);
+
   const stopAudio = () => {
+    run.current++;
     const a = player.current;
     if (a) {
       a.pause();
@@ -106,14 +110,16 @@ const AskPanel: React.FC<AskPanelProps> = ({ novelName, variant = "panel", butto
   const speak = async (i: number, text: string) => {
     stopAudio();
     setSpeaking(i);
+    const id = run.current;
     try {
       const blob = await generateTts({ text, voice: getAudioSettings().voice });
+      if (run.current !== id) return;
       const a = new Audio(URL.createObjectURL(blob));
       player.current = a;
       a.onended = stopAudio;
       await a.play();
     } catch {
-      stopAudio();
+      if (run.current === id) stopAudio();
     }
   };
 

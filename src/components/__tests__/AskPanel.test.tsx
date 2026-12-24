@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import React from "react";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import AskPanel from "../AskPanel";
 import { resetAiFeatures } from "../../services/aiFeatures";
 import * as api from "../../services/api";
@@ -115,4 +115,71 @@ test("free accounts with no free questions left see Pro straight away", async ()
   mocked.fetchAiStatus.mockResolvedValue({ features: ["ask"], plan: "free", askDailyLimit: 10, freeAsksLeft: 0 });
   render(<AskPanel novelName="book" />);
   expect(await screen.findByText(/used today's free questions.*Stay tuned!/)).toBeInTheDocument();
+});
+
+describe("reading an answer aloud", () => {
+  const played: string[] = [];
+  let released: string[];
+  let voices: Array<(b: Blob) => void>;
+
+  const askTwice = async () => {
+    mocked.fetchAiStatus.mockResolvedValue({ features: ["ask"], plan: "pro", askDailyLimit: 10 });
+    const reply = { source: "model" as const, chapters: [7], position: { chapter: 10, paragraph: 13 } };
+    mocked.askBook
+      .mockResolvedValueOnce({ answer: "First answer.", ...reply })
+      .mockResolvedValueOnce({ answer: "Second answer.", ...reply });
+    const view = render(<AskPanel novelName="book" />);
+    for (const [q, a] of [["one?", "First answer."], ["two?", "Second answer."]]) {
+      fireEvent.change(await screen.findByLabelText("Your question"), { target: { value: q } });
+      fireEvent.click(screen.getByText("Ask"));
+      await screen.findByText(a);
+    }
+    return view;
+  };
+
+  beforeEach(() => {
+    played.length = 0;
+    released = [];
+    voices = [];
+    mocked.generateTts.mockImplementation(({ text }) =>
+      new Promise((resolve) => voices.push(() => resolve(Object.assign(new Blob([text]), { text }))))
+    );
+    Object.assign(URL, {
+      createObjectURL: (b: any) => `blob:http://localhost/${encodeURIComponent(b.text)}`,
+      revokeObjectURL: (u: string) => released.push(u),
+    });
+    Object.assign(HTMLMediaElement.prototype, {
+      play: async function (this: HTMLMediaElement) { played.push(decodeURIComponent(this.src.split("/").pop()!)); },
+      pause: jest.fn(),
+      load: jest.fn(),
+    });
+  });
+  const arrive = (i: number) => act(async () => voices[i](new Blob()));
+
+  test("stopped before the voice arrives, it stays silent", async () => {
+    await askTwice();
+    fireEvent.click(screen.getAllByRole("button", { name: "Read aloud" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Stop reading" }));
+    await arrive(0);
+    expect(played).toEqual([]);
+  });
+
+  test("closed before the voice arrives, it stays silent", async () => {
+    const { unmount } = await askTwice();
+    fireEvent.click(screen.getAllByRole("button", { name: "Read aloud" })[0]);
+    unmount();
+    await arrive(0);
+    expect(played).toEqual([]);
+  });
+
+  test("only the answer chosen last is read, and its clip is released", async () => {
+    await askTwice();
+    fireEvent.click(screen.getAllByRole("button", { name: "Read aloud" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Read aloud" })); // the second one
+    await arrive(1);
+    await arrive(0);
+    expect(played).toEqual(["Second answer."]);
+    fireEvent.click(screen.getByRole("button", { name: "Stop reading" }));
+    expect(released).toHaveLength(1);
+  });
 });

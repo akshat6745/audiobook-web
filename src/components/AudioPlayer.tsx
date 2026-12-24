@@ -79,6 +79,8 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
 }) => {
   const onProgressRef = useRef(onProgress);
   onProgressRef.current = onProgress;
+  const currentIndexRef = useRef(currentParagraphIndex);
+  currentIndexRef.current = currentParagraphIndex;
   const [isPlaying, setIsPlaying] = useState(false);
   const [selectedVoice, setSelectedVoice] = useState(initialNarratorVoice);
   const [dialogueVoice, setDialogueVoice] = useState(initialDialogueVoice);
@@ -123,23 +125,21 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   // Initialize enhanced paragraphs from basic paragraphs
   useEffect(() => {
     loadingRef.current = new Set();
-    if (chapterName) {
-      setEnhancedParagraphs(
-        initializeEnhancedParagraphsWithChapter(paragraphs, chapterName),
-      );
-    } else {
-      setEnhancedParagraphs(initializeEnhancedParagraphs(paragraphs));
-    }
+    cleanupAudioUrls(enhancedParagraphsRef.current);
+    const next = chapterName
+      ? initializeEnhancedParagraphsWithChapter(paragraphs, chapterName)
+      : initializeEnhancedParagraphs(paragraphs);
+    // Set at once: the effects below run before the new state arrives, and
+    // must not load or play the old chapter.
+    enhancedParagraphsRef.current = next;
+    setEnhancedParagraphs(next);
   }, [paragraphs, chapterName]);
 
   // Clean up audio URLs when component unmounts
   useEffect(() => {
-    const currentAudio = audioRef.current;
     return () => {
-      // Clean up the current audio source
-      if (currentAudio?.src && currentAudio.src.startsWith("blob:")) {
-        URL.revokeObjectURL(currentAudio.src);
-      }
+      // Clips still being made are dropped when they arrive
+      loadingRef.current = new Set();
       // Clean up all stored blob URLs using the ref to get latest value
       cleanupAudioUrls(enhancedParagraphsRef.current);
     };
@@ -164,6 +164,12 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         enhancedParagraphsRef.current,
         centerIndex,
       );
+
+      const fail = (index: number, message = "Failed to generate audio") => {
+        updateParagraph(index, { errors: message, isLoading: false });
+        // Nothing to play here: offer "play", which tries again.
+        if (index === currentIndexRef.current) setIsPlaying(false);
+      };
 
       // Load paragraphs in priority order (current first, then next ones until MIN_CHARACTERS)
       for (const index of paragraphsToLoad) {
@@ -218,17 +224,11 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
               errors: null,
             });
           } else {
-            updateParagraph(index, {
-              errors: result.error || "Failed to generate audio",
-              isLoading: false,
-            });
+            fail(index, result.error);
           }
         } catch (error) {
           if (loading !== loadingRef.current) return;
-          updateParagraph(index, {
-            errors: "Failed to generate audio",
-            isLoading: false,
-          });
+          fail(index);
         } finally {
           loading.delete(index);
         }
@@ -260,7 +260,13 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
       return () => clearTimeout(timeoutId);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentParagraphIndex, enhancedParagraphs.length, preloadAudioRange]);
+  }, [
+    currentParagraphIndex,
+    enhancedParagraphs.length,
+    preloadAudioRange,
+    paragraphs,
+    chapterName,
+  ]);
 
   // Update playback speed when changed
   useEffect(() => {
@@ -397,7 +403,8 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
   // Auto-play when audio becomes available after loading
   useEffect(() => {
-    const currentParagraph = enhancedParagraphs[currentParagraphIndex];
+    const currentParagraph =
+      enhancedParagraphsRef.current[currentParagraphIndex];
     if (currentParagraph?.audioBlob && !currentParagraph.isLoading) {
       // If user clicked play while audio was loading, start playing now
       const playButton = document.querySelector('[data-auto-play="true"]');
@@ -416,14 +423,14 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
     if (enhancedParagraphs.length > 0 && currentParagraphIndex >= 0) {
       // Set playing state and trigger audio loading/playing
       setIsPlaying(true);
-      const currentParagraph = enhancedParagraphs[currentParagraphIndex];
+      const currentParagraph =
+        enhancedParagraphsRef.current[currentParagraphIndex];
       if (currentParagraph?.audioBlob) {
         // Audio is already loaded, start playing immediately
         loadAndPlayAudio(currentParagraph);
-      } else {
-        // Audio not loaded yet, it will auto-play when ready due to isPlaying=true
-        preloadAudioRange(currentParagraphIndex);
       }
+      // Otherwise the preload effect above loads it, and it auto-plays when
+      // ready due to isPlaying=true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enhancedParagraphs.length, currentParagraphIndex]);
@@ -475,6 +482,9 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         audio.playbackRate = playbackSpeed;
         await audio.play();
         setIsPlaying(true);
+        if (paragraph.errors) {
+          updateParagraph(currentParagraphIndex, { errors: null });
+        }
       } catch (err) {
         // Check if it's an AbortError due to interrupted play request
         if (err instanceof DOMException && err.name === "AbortError") {
@@ -513,10 +523,18 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
     }
 
     // If audio is loaded and paused, just resume playing
-    if (audioRef.current.src && audioRef.current.paused && !isPlaying) {
+    // (a cleared source reads back as the page's address, not as empty)
+    if (
+      audioRef.current.src.startsWith("blob:") &&
+      audioRef.current.paused &&
+      !isPlaying
+    ) {
       try {
         await audioRef.current.play();
         setIsPlaying(true);
+        if (currentParagraph.errors) {
+          updateParagraph(currentParagraphIndex, { errors: null });
+        }
         return;
       } catch (error) {
         // Check if it's an AbortError due to interrupted play request
@@ -536,7 +554,8 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
     if (currentParagraph.audioBlob && currentParagraph.audioUrl) {
       loadAndPlayAudio(currentParagraph);
     } else {
-      // Audio is not loaded yet, trigger preloading for current range
+      // Audio is not loaded yet: load it, and it plays when ready
+      setIsPlaying(true);
       preloadAudioRange(currentParagraphIndex);
     }
   };

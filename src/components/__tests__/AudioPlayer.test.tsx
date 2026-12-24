@@ -335,6 +335,9 @@ describe("AudioPlayer comprehensive tests", () => {
 
     // Opening the player starts it, so it offers "pause"
     await waitFor(() => {
+      expect(mockPlay).toHaveBeenCalled();
+    });
+    await waitFor(() => {
       expect(screen.getByTestId("pause-icon")).toBeInTheDocument();
     });
 

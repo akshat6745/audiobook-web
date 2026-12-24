@@ -58,8 +58,8 @@ export const initializeEnhancedParagraphsWithChapter = (
 
 export const cleanupAudioUrls = (paragraphs: EnhancedParagraph[]): void => {
   paragraphs.forEach((paragraph) => {
-    if (paragraph.audioData) {
-      TTSService.cleanupAudioUrl(paragraph.audioData);
+    if (paragraph.audioUrl) {
+      URL.revokeObjectURL(paragraph.audioUrl);
     }
   });
 };
@@ -115,9 +115,9 @@ export const generateAudioForParagraph = async (
     console.log("result from TTS service:", result);
 
     if (result.success && result.audioBlob) {
-      // Create a persistent blob URL that will be stored in the paragraph
-      const audioUrl = URL.createObjectURL(result.audioBlob);
-      console.log("Audio generated successfully, created blob URL:", audioUrl);
+      // The service already made the blob URL; a second one would never be freed
+      const audioUrl =
+        result.audioUrl ?? URL.createObjectURL(result.audioBlob);
 
       return {
         success: true,

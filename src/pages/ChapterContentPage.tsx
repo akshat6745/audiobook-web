@@ -424,6 +424,7 @@ const ChapterContentPage: React.FC = () => {
 
   const handleParagraphClick = (index: number) => {
     placePickedRef.current = true;
+    recap.stop(); // or it talks over the chapter, then restarts it when it ends
     window.clearTimeout(scrollTimerRef.current);
     setActiveParagraphIndex(index);
     setShowAudioPlayer(true);
@@ -602,6 +603,7 @@ const ChapterContentPage: React.FC = () => {
           ? -1
           : 0;
     placePickedRef.current = true;
+    recap.stop();
     setActiveParagraphIndex(startIndex);
     setShowAudioPlayer(true);
   };

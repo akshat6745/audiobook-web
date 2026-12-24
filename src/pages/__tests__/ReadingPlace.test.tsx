@@ -4,6 +4,7 @@ import "@testing-library/jest-dom";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import NovelsPage from "../NovelsPage";
 import ChapterContentPage from "../ChapterContentPage";
+import { resetAiFeatures } from "../../services/aiFeatures";
 
 jest.mock("@mui/icons-material", () => new Proxy({}, { get: () => () => <span /> }));
 const mockApi: Record<string, (...args: any[]) => any> = {};
@@ -218,4 +219,21 @@ test("coming back to the tab leaves a reader who scrolled on where they are, but
   fireEvent(document, new Event("visibilitychange"));
   await pause(400);
   expect(scrolled).toHaveBeenCalledTimes(2);
+});
+
+test("picking a paragraph stops the recap, which would otherwise restart the chapter when it ends", async () => {
+  resetAiFeatures();
+  mockApi.fetchAiStatus = async () => ({ features: ["recap"], plan: "free", askDailyLimit: null });
+  mockApi.fetchRecap = async () => ({ novel: "book-k", currentChapter: 3, chapters: [{ chapterNumber: 2, title: null, summary: "They left." }] });
+  mockApi.generateTts = async () => new Blob(["x"]);
+  open("book-k");
+  fireEvent.click((await screen.findAllByRole("button", { name: /Listen$/ }))[0]);
+  const play = HTMLMediaElement.prototype.play as jest.Mock;
+  await waitFor(() => expect(play).toHaveBeenCalled());
+  const recapAudio = play.mock.instances[0] as unknown as HTMLAudioElement;
+  fireEvent.click(screen.getByText("Para three."));
+  act(() => { recapAudio.dispatchEvent(new Event("ended")); });
+  await pause(50);
+  expect(screen.getByText("Para three.").closest("p")).toHaveAttribute("aria-current", "true");
+  resetAiFeatures();
 });

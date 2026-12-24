@@ -4,8 +4,9 @@ import {
   SPEED_OPTIONS,
   DEFAULT_NARRATOR_VOICE,
   DEFAULT_DIALOGUE_VOICE,
-  NARRATOR_VOICES,
-  DIALOGUE_VOICES,
+  VOICE_OPTIONS,
+  FEMALE_VOICES,
+  MALE_VOICES,
   parseNovelName,
 } from "../utils/config";
 import {
@@ -767,8 +768,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const chapterPct =
     total > 0 ? Math.min(100, (Math.max(0, position) / total) * 100) : 0;
   const voiceLabel = (v: string) =>
-    [...NARRATOR_VOICES, ...DIALOGUE_VOICES].find((o) => o.value === v)
-      ?.label ?? v;
+    VOICE_OPTIONS.find((o) => o.value === v)?.label ?? v;
   const iconBtn =
     "flex h-10 w-10 items-center justify-center rounded-full text-lamp-text/80 transition-colors hover:bg-white/[0.06] hover:text-lamp-text disabled:cursor-not-allowed disabled:opacity-30";
 
@@ -938,18 +938,18 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
                 label: "Narrator",
                 value: selectedVoice,
                 onChange: handleVoiceChange,
-                first: NARRATOR_VOICES,
+                first: MALE_VOICES,
                 firstLabel: "Male voices",
-                second: DIALOGUE_VOICES,
+                second: FEMALE_VOICES,
                 secondLabel: "Female voices",
               },
               {
                 label: "Dialogue",
                 value: dialogueVoice,
                 onChange: handleDialogueVoiceChange,
-                first: DIALOGUE_VOICES,
+                first: FEMALE_VOICES,
                 firstLabel: "Female voices",
-                second: NARRATOR_VOICES,
+                second: MALE_VOICES,
                 secondLabel: "Male voices",
               },
             ].map((v) => (

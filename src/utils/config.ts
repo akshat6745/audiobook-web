@@ -137,38 +137,9 @@ export const setSpeakerNamesOn = (on: boolean): void => {
   }
 };
 
-// Voice categories for better organization
-export const NARRATOR_VOICES = [
-  { label: "Ava (Female, US)", value: "en-US-AvaMultilingualNeural" },
-  { label: "Christopher (Male, US)", value: "en-US-ChristopherNeural" },
-  { label: "Jenny (Female, US)", value: "en-US-JennyNeural" },
-  { label: "Sonia (Female, UK)", value: "en-GB-SoniaNeural" },
-  { label: "Ryan (Male, UK)", value: "en-GB-RyanNeural" },
-  {
-    label: "Andrew (Male, US, Multilingual)",
-    value: "en-US-AndrewMultilingualNeural",
-  },
-  {
-    label: "Emma (Female, US, Multilingual)",
-    value: "en-US-EmmaMultilingualNeural",
-  },
-];
-
-export const DIALOGUE_VOICES = [
-  { label: "Ava (Female, US)", value: "en-US-AvaMultilingualNeural" },
-  { label: "Christopher (Male, US)", value: "en-US-ChristopherNeural" },
-  { label: "Jenny (Female, US)", value: "en-US-JennyNeural" },
-  { label: "Sonia (Female, UK)", value: "en-GB-SoniaNeural" },
-  { label: "Ryan (Male, UK)", value: "en-GB-RyanNeural" },
-  {
-    label: "Andrew (Male, US, Multilingual)",
-    value: "en-US-AndrewMultilingualNeural",
-  },
-  {
-    label: "Emma (Female, US, Multilingual)",
-    value: "en-US-EmmaMultilingualNeural",
-  },
-];
+// Either group can narrate or speak dialogue.
+export const FEMALE_VOICES = VOICE_OPTIONS.filter((v) => v.label.includes("(Female"));
+export const MALE_VOICES = VOICE_OPTIONS.filter((v) => v.label.includes("(Male"));
 
 // Default voice combinations for optimal contrast
 export const DEFAULT_NARRATOR_VOICE = "en-US-AvaMultilingualNeural";

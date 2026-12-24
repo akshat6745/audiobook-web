@@ -1,5 +1,5 @@
 import React from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import AudioPlayer from "../AudioPlayer";
 import { generateDualVoiceTts } from "../../services/api";
@@ -198,4 +198,21 @@ test("pausing while the next paragraph is being made keeps it silent", async () 
   await pause(150);
   expect(play).not.toHaveBeenCalled();
   expect(screen.getByTestId("play-button")).toHaveAccessibleName("Play");
+});
+
+test("each voice is listed once, in the group its label names", async () => {
+  render(<AudioPlayer {...props()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Voices" }));
+  for (const select of screen.getAllByRole("combobox")) {
+    const values = within(select).getAllByRole("option").map((o) => (o as HTMLOptionElement).value);
+    expect(new Set(values).size).toBe(values.length);
+    expect(values).toHaveLength(7);
+    for (const kind of ["Male", "Female"]) {
+      const names = within(within(select).getByRole("group", { name: `${kind} voices` }))
+        .getAllByRole("option")
+        .map((o) => o.textContent);
+      expect(names.filter((n) => !n!.includes(`(${kind}`))).toEqual([]);
+    }
+  }
+  await pause(150);
 });

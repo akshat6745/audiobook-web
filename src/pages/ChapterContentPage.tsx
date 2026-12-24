@@ -691,6 +691,7 @@ const ChapterContentPage: React.FC = () => {
               <div className="flex w-full min-w-0 items-center gap-4 sm:w-auto sm:flex-1">
                 <button
                   onClick={handleBackToChapters}
+                  aria-label="Back to chapters"
                   className="p-3 glass rounded-xl hover:bg-primary-500/20 text-slate-400 hover:text-white transition-all duration-300 focus-ring"
                 >
                   <svg
@@ -746,6 +747,7 @@ const ChapterContentPage: React.FC = () => {
                 <button
                   onClick={handlePreviousChapter}
                   disabled={currentChapterNumber <= 1}
+                  aria-label="Previous chapter"
                   className="btn-modern px-2 sm:px-4 py-2 glass border border-slate-600 text-slate-300 hover:text-white hover:border-primary-500/50 rounded-lg font-medium transition-all duration-300 focus-ring disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <span className="flex items-center space-x-2">
@@ -772,6 +774,7 @@ const ChapterContentPage: React.FC = () => {
                   </span>
                   <input
                     type="number"
+                    aria-label="Chapter number"
                     value={chapterInputValue}
                     onChange={(e) => handleChapterInputChange(e.target.value)}
                     onKeyPress={handleChapterInputKeyPress}

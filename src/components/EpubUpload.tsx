@@ -61,6 +61,7 @@ const EpubUpload: React.FC<EpubUploadProps> = ({ onClose, onSuccess }) => {
           <h2 className="text-xl font-bold text-white">Upload EPUB</h2>
           <button
             onClick={onClose}
+            aria-label="Close"
             className="text-gray-400 hover:text-white transition-colors"
           >
             ✕
@@ -109,6 +110,7 @@ const EpubUpload: React.FC<EpubUploadProps> = ({ onClose, onSuccess }) => {
             <button
               onClick={handleUpload}
               disabled={!file || loading}
+              aria-label={loading ? "Uploading" : undefined}
               className="flex-1 px-4 py-2 bg-primary-600 text-white rounded-md hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center"
             >
               {loading ? <LoadingSpinner size="sm" /> : "Upload"}

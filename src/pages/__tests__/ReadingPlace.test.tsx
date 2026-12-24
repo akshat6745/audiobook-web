@@ -188,3 +188,14 @@ test("opening a chapter again resumes at a place still on its way to the server"
   const el = (Element.prototype.scrollIntoView as jest.Mock).mock.instances[0] as HTMLElement;
   expect(el.getAttribute("data-paragraph-index")).toBe("2");
 });
+
+test("the chapter bar's icon buttons and number box have names", async () => {
+  open("book-i");
+  await screen.findByText("Para two of 3.");
+  // "Previous" is a bare arrow on narrow screens, where its text is hidden.
+  for (const name of ["Back to chapters", "Previous chapter", "Go to chapter"]) {
+    expect(screen.getByRole("button", { name })).toBeInTheDocument();
+  }
+  expect(screen.getByRole("spinbutton", { name: "Chapter number" })).toHaveValue(3);
+  screen.getAllByRole("button").forEach((b) => expect(b).toHaveAccessibleName());
+});

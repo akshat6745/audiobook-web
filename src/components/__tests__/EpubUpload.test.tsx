@@ -16,3 +16,16 @@ test("says what may be uploaded, and refuses a file over the limit before sendin
   expect(screen.getByRole("button", { name: "Upload" })).toBeDisabled();
   expect(uploadEpub).not.toHaveBeenCalled();
 });
+
+test("its close and uploading buttons say what they are", async () => {
+  (uploadEpub as jest.Mock).mockReturnValue(new Promise(() => {}));
+  const onClose = jest.fn();
+  render(<EpubUpload onClose={onClose} onSuccess={jest.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+  fireEvent.change(screen.getByLabelText("Select EPUB File"), {
+    target: { files: [new File(["x"], "a.epub")] },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Upload" }));
+  expect(await screen.findByRole("button", { name: "Uploading" })).toBeDisabled();
+});

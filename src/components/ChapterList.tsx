@@ -175,6 +175,7 @@ const ChapterList: React.FC<ChapterListProps> = ({
             <div className="flex items-center gap-2 px-3 py-2 glass-dark rounded-lg border border-primary-500/30">
               <input
                 type="number"
+                aria-label="Page number"
                 value={gotoPageValue}
                 onChange={(e) => handleGotoPageChange(e.target.value)}
                 onKeyPress={handleGotoPageKeyPress}

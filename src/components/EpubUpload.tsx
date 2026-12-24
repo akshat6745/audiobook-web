@@ -3,7 +3,7 @@ import { uploadEpub } from "../services/api";
 import LoadingSpinner from "./LoadingSpinner";
 
 // The server's own limit (MAX_EPUB_MB).
-const MAX_MB = 60;
+const MAX_MB = 200;
 
 interface EpubUploadProps {
   onClose: () => void;

@@ -199,3 +199,23 @@ test("the chapter bar's icon buttons and number box have names", async () => {
   expect(screen.getByRole("spinbutton", { name: "Chapter number" })).toHaveValue(3);
   screen.getAllByRole("button").forEach((b) => expect(b).toHaveAccessibleName());
 });
+
+test("coming back to the tab leaves a reader who scrolled on where they are, but follows the phone", async () => {
+  let paragraph = 1;
+  mockApi.fetchUserProgressForNovel = async () => ({ lastChapterRead: 3, lastParagraphIndex: paragraph, lastReadDate: "2020-01-01 00:00:00" });
+  const scrolled = Element.prototype.scrollIntoView as jest.Mock;
+  open("book-j");
+  await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1)); // resumed there
+  await waitFor(() => expect(places).toContain("3/undefined"));
+  await pause(20);
+  fireEvent(document, new Event("visibilitychange"));
+  await pause(400);
+  expect(scrolled).toHaveBeenCalledTimes(1);
+
+  paragraph = 2; // moved on the phone
+  fireEvent(document, new Event("visibilitychange"));
+  await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(2));
+  fireEvent(document, new Event("visibilitychange"));
+  await pause(400);
+  expect(scrolled).toHaveBeenCalledTimes(2);
+});

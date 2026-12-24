@@ -244,3 +244,14 @@ test("a write that fails while the tab is hidden is queued again", async () => {
   await flushPromises();
   expect(mockSave).toHaveBeenLastCalledWith("wok", 3, 7);
 });
+
+test("a place saved while hiding the tab counts as this tab's own", async () => {
+  const sync = load();
+  (global as any).fetch = jest.fn().mockResolvedValue({ ok: true });
+  sync.recordParagraph("wok", 3, 1);
+  await flushPromises();
+  sync.recordParagraph("wok", 3, 7); // throttled
+  sync.flushOnExit();
+  await flushPromises();
+  expect(sync.lastAcked("wok")).toEqual({ chapter: 3, paragraph: 7 });
+});

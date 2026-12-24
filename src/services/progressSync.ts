@@ -169,6 +169,7 @@ class ProgressSync {
     this.lastSentAt.set(novel, Date.now());
 
     const next = (this.chain.get(novel) ?? Promise.resolve()).then(async () => {
+      if (!this.latest.has(novel)) return; // saved by flushOnExit
       try {
         const echoed: any = await saveUserProgress(
           novel,
@@ -236,7 +237,12 @@ class ProgressSync {
         }).then(
           (res) => {
             if (!res.ok && isRetryable(res)) this.retry(novel, item);
-            else this.settle(novel, item);
+            else {
+              if (res.ok && this.latest.get(novel) === item) {
+                this.acked.set(novel, item.pos);
+              }
+              this.settle(novel, item);
+            }
           },
           () => this.retry(novel, item)
         );

@@ -107,6 +107,9 @@ const ChapterContentPage: React.FC = () => {
   // The reader chose a place in this chapter: a saved one that arrives later
   // must not move them.
   const placePickedRef = useRef(false);
+  // The server's place this page last moved to. Seeing it again means no other
+  // device has moved, and a reader who scrolled on stays where they are.
+  const shownPlaceRef = useRef<Position | null>(null);
 
 
 
@@ -245,6 +248,7 @@ const ChapterContentPage: React.FC = () => {
     }
     if (loadedChapter !== currentChapterNumber) return;
     let cancelled = false;
+    shownPlaceRef.current = null;
     setResumedHere(false);
     setMovedElsewhere(null);
     const unsaved = progressSync.unsaved(novelKey);
@@ -274,6 +278,7 @@ const ChapterContentPage: React.FC = () => {
           place?.chapter === currentChapterNumber &&
           place.paragraph != null
         ) {
+          shownPlaceRef.current = place;
           const k = toDisplayIndex(place.paragraph);
           if (k > 0) {
             setActiveParagraphIndex(k);
@@ -297,6 +302,7 @@ const ChapterContentPage: React.FC = () => {
     if (!username || !novelKey || !showAudioPlayer) return;
     if (activeParagraphIndex === null || paragraphs.length === 0) return;
     if (loadedChapter !== currentChapterNumber) return;
+    shownPlaceRef.current = null; // from here on, this tab's own place counts
     progressSync.recordParagraph(
       novelKey,
       currentChapterNumber,
@@ -337,8 +343,10 @@ const ChapterContentPage: React.FC = () => {
           );
           if (!takeServer || showAudioPlayer) return;
           if (samePlace(pos, progressSync.lastAcked(novelKey))) return;
+          if (samePlace(pos, shownPlaceRef.current)) return;
           if (pos.chapter === currentChapterNumber) {
             if (pos.paragraph != null) {
+              shownPlaceRef.current = pos;
               const k = toDisplayIndex(pos.paragraph);
               setActiveParagraphIndex(k);
               setResumedHere(true);

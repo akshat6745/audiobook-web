@@ -158,7 +158,8 @@ const NovelsPage: React.FC = () => {
     hour < 5 ? "Late night" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
   return (
-    <div className="min-h-screen bg-lamp-bg px-5 pb-24 pt-28 text-lamp-text sm:px-8 short:pt-20">
+    // Clipped sideways: the side books of the ring reach past a phone's edge.
+    <div className="min-h-screen overflow-x-clip bg-lamp-bg px-5 pb-24 pt-28 text-lamp-text sm:px-8 short:pt-20">
       <div className="mx-auto max-w-6xl">
         {/* Header */}
         <header className="mb-14 flex flex-wrap items-end justify-between gap-6 short:mb-6">

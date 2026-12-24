@@ -807,7 +807,8 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
           />
         </div>
 
-        <div className="flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5">
+        {/* Below 420px everything only fits closer together, Close included */}
+        <div className="flex items-center gap-1 px-2 py-3 min-[420px]:gap-3 min-[420px]:px-4 sm:gap-4 sm:px-5">
           {/* Now playing */}
           <div className="hidden min-w-0 flex-1 sm:block">
             <div className="flex items-center gap-2">
@@ -838,7 +839,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
           </div>
 
           {/* Transport */}
-          <div className="flex flex-1 items-center justify-center gap-1 sm:flex-none">
+          <div className="flex min-w-0 flex-1 items-center justify-center gap-0.5 min-[420px]:gap-1 sm:flex-none">
             <button
               onClick={handlePrevious}
               disabled={currentParagraphIndex === 0}
@@ -863,7 +864,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
               data-testid="play-button"
               aria-label={isPlaying ? "Pause" : "Play"}
               title="Play / pause (space)"
-              className="mx-1 flex h-14 w-14 items-center justify-center rounded-full bg-lamp-primary text-lamp-onPrimary shadow-[0_8px_30px_-6px_rgba(232,182,107,0.6)] transition-transform hover:scale-105 active:scale-95 disabled:opacity-70"
+              className="flex h-14 w-14 shrink-0 items-center min-[420px]:mx-1 justify-center rounded-full bg-lamp-primary text-lamp-onPrimary shadow-[0_8px_30px_-6px_rgba(232,182,107,0.6)] transition-transform hover:scale-105 active:scale-95 disabled:opacity-70"
             >
               {isCurrentLoading ? (
                 <span className="h-5 w-5 animate-spin rounded-full border-2 border-lamp-onPrimary border-t-transparent" />
@@ -884,7 +885,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
             </button>
             <button
               onClick={handleSpeedClick}
-              className="ml-1 h-8 min-w-[3.25rem] rounded-full border border-lamp-outline px-2 text-xs font-semibold tabular-nums text-lamp-text transition-colors hover:border-lamp-primary/60 hover:text-lamp-primary"
+              className="h-8 min-w-[3.25rem] min-[420px]:ml-1 rounded-full border border-lamp-outline px-2 text-xs font-semibold tabular-nums text-lamp-text transition-colors hover:border-lamp-primary/60 hover:text-lamp-primary"
               aria-label={`Speed ${playbackSpeed}×, change`}
             >
               {playbackSpeed}×
@@ -892,7 +893,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
           </div>
 
           {/* Settings + close */}
-          <div className="flex items-center gap-1 sm:flex-1 sm:justify-end">
+          <div className="flex shrink-0 items-center gap-1 sm:flex-1 sm:justify-end">
             <button
               onClick={() => setIsExpanded(!isExpanded)}
               className={`${iconBtn} ${isExpanded ? "bg-white/[0.06] text-lamp-primary" : ""}`}

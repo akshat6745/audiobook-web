@@ -115,9 +115,9 @@ const ChapterList: React.FC<ChapterListProps> = ({
 
     return (
       <div
-        className={`flex items-center justify-between ${showGotoButton ? "mb-8" : "mt-10"}`}
+        className={`flex flex-wrap items-center justify-between gap-4 ${showGotoButton ? "mb-8" : "mt-10"}`}
       >
-        <div className="flex items-center space-x-3">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             onClick={() => onPageChange(currentPage - 1)}
             disabled={currentPage === 1}
@@ -141,7 +141,7 @@ const ChapterList: React.FC<ChapterListProps> = ({
             </span>
           </button>
 
-          <div className="flex items-center space-x-2">{getPageNumbers()}</div>
+          <div className="flex flex-wrap items-center gap-2">{getPageNumbers()}</div>
 
           <button
             onClick={() => onPageChange(currentPage + 1)}
@@ -168,7 +168,7 @@ const ChapterList: React.FC<ChapterListProps> = ({
         </div>
 
         {showGotoButton && (
-          <div className="flex items-center space-x-3">
+          <div className="flex flex-wrap items-center gap-3">
             <span className="text-sm font-medium text-slate-400">
               Go to page:
             </span>
@@ -306,10 +306,10 @@ const ChapterList: React.FC<ChapterListProps> = ({
                 {/* Background gradient on hover */}
                 <div className="absolute inset-0 bg-gradient-to-r from-primary-500/5 to-accent-500/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
 
-                <div className="relative flex items-center justify-between">
-                  <div className="flex items-center space-x-4 flex-1">
+                <div className="relative flex items-center justify-between gap-4">
+                  <div className="flex min-w-0 items-center space-x-4 flex-1">
                     <div
-                      className={`relative w-12 h-12 flex items-center justify-center rounded-xl font-bold transition-all duration-300 ${
+                      className={`relative w-12 h-12 shrink-0 flex items-center justify-center rounded-xl font-bold transition-all duration-300 ${
                         isRead
                           ? "bg-gradient-to-br from-emerald-400 to-emerald-600 text-white shadow-glow"
                           : "glass-dark text-slate-300 group-hover:text-primary-300"
@@ -352,7 +352,7 @@ const ChapterList: React.FC<ChapterListProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center space-x-4">
+                  <div className="flex shrink-0 items-center space-x-4">
                     {isRead && (
                       <div className="flex items-center space-x-2 px-3 py-1 bg-emerald-500/20 text-emerald-300 rounded-full text-sm font-medium">
                         <svg

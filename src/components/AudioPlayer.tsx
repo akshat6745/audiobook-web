@@ -28,6 +28,11 @@ import {
   Replay,
 } from "@mui/icons-material";
 
+/** Waits before a refused paragraph is asked for again; then the reader is told. */
+const RETRY_DELAYS_MS = [1000, 3000];
+/** No new try after this long: a slow failure has already kept them waiting. */
+const RETRY_WINDOW_MS = 60_000;
+
 interface AudioPlayerProps {
   paragraphs: Paragraph[];
   currentParagraphIndex: number;
@@ -171,6 +176,67 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         if (index === currentIndexRef.current) setIsPlaying(false);
       };
 
+      // One request. False: it failed, but asking again may work.
+      const attempt = async (index: number, last: boolean): Promise<boolean> => {
+        const paragraph = enhancedParagraphsRef.current[index];
+        try {
+          const stored =
+            saved === "yes" && novelSlug && currentChapterNumber
+              ? await fetchSavedParagraph(
+                  novelSlug,
+                  currentChapterNumber,
+                  paragraph.paragraphNumber === 0
+                    ? "title"
+                    : String(paragraph.sourceIndex ?? -1),
+                )
+              : null;
+          const result = stored
+            ? {
+                success: true,
+                audioBlob: stored,
+                audioUrl: URL.createObjectURL(stored),
+                error: undefined,
+                retryable: false,
+              }
+            : await generateAudioForParagraph(
+                paragraph,
+                selectedVoice,
+                dialogueVoice,
+              );
+
+          if (loading !== loadingRef.current) {
+            if (result.audioUrl) URL.revokeObjectURL(result.audioUrl);
+          } else if (result.success && result.audioBlob && result.audioUrl) {
+            updateParagraph(index, {
+              audioData: null,
+              audioBlob: result.audioBlob,
+              audioUrl: result.audioUrl, // Store the URL for immediate use
+              isLoading: false,
+              errors: null,
+            });
+          } else if (result.retryable && !last) {
+            return false;
+          } else {
+            fail(index, result.error);
+          }
+        } catch (error) {
+          if (loading === loadingRef.current) fail(index);
+        }
+        return true;
+      };
+
+      const retry = async (index: number, started: number) => {
+        for (let n = 0; n < RETRY_DELAYS_MS.length; n++) {
+          await new Promise((r) => setTimeout(r, RETRY_DELAYS_MS[n]));
+          if (loading !== loadingRef.current) return;
+          const last =
+            n === RETRY_DELAYS_MS.length - 1 ||
+            Date.now() - started > RETRY_WINDOW_MS;
+          if (await attempt(index, last)) break;
+        }
+        loading.delete(index);
+      };
+
       // Load paragraphs in priority order (current first, then next ones until MIN_CHARACTERS)
       for (const index of paragraphsToLoad) {
         if (loading.has(index)) {
@@ -186,52 +252,11 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         loading.add(index);
         updateParagraph(index, { isLoading: true, errors: null });
 
-        try {
-          const stored =
-            saved === "yes" && novelSlug && currentChapterNumber
-              ? await fetchSavedParagraph(
-                  novelSlug,
-                  currentChapterNumber,
-                  currentParagraph.paragraphNumber === 0
-                    ? "title"
-                    : String(currentParagraph.sourceIndex ?? -1),
-                )
-              : null;
-          const result = stored
-            ? {
-                success: true,
-                audioBlob: stored,
-                audioUrl: URL.createObjectURL(stored),
-                error: undefined,
-              }
-            : await generateAudioForParagraph(
-                currentParagraph,
-                selectedVoice,
-                dialogueVoice,
-              );
-
-          if (loading !== loadingRef.current) {
-            if (result.audioUrl) URL.revokeObjectURL(result.audioUrl);
-            return;
-          }
-
-          if (result.success && result.audioBlob && result.audioUrl) {
-            updateParagraph(index, {
-              audioData: null,
-              audioBlob: result.audioBlob,
-              audioUrl: result.audioUrl, // Store the URL for immediate use
-              isLoading: false,
-              errors: null,
-            });
-          } else {
-            fail(index, result.error);
-          }
-        } catch (error) {
-          if (loading !== loadingRef.current) return;
-          fail(index);
-        } finally {
-          loading.delete(index);
-        }
+        const started = Date.now();
+        const done = await attempt(index, false);
+        if (loading !== loadingRef.current) return;
+        if (done) loading.delete(index);
+        else void retry(index, started); // the ones after it need not wait
       }
     },
     [selectedVoice, dialogueVoice, updateParagraph, saved, novelSlug, currentChapterNumber],

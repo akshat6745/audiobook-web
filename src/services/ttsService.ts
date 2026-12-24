@@ -1,4 +1,5 @@
 import { generateDualVoiceTts, generateChapterAudio } from "../services/api";
+import { isTransient } from "../utils/retry";
 
 /**
  * TTS Service for handling text-to-speech functionality
@@ -18,6 +19,8 @@ export class TTSService {
     audioUrl?: string;
     audioBlob?: Blob;
     error?: string;
+    /** After a failure: asking again in a moment may work. */
+    retryable?: boolean;
   }> {
     try {
       const audioBlob = await generateDualVoiceTts({
@@ -51,10 +54,12 @@ export class TTSService {
       console.error("Dual-voice TTS generation failed:", error);
       return {
         success: false,
+        retryable: isTransient(error),
         error:
-          error instanceof Error
+          // axios' own words ("Request failed with status code 502") help nobody
+          error instanceof Error && !(error as any).isAxiosError
             ? error.message
-            : "Failed to generate dual-voice audio",
+            : "Couldn't make the audio for this paragraph. Press play to try again, or skip to the next one.",
       };
     }
   }

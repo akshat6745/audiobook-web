@@ -109,8 +109,35 @@ test("a new chapter of the same length at the same place still loads", async () 
   expect(Array.from(live.values())).toEqual(["New 0."]);
 });
 
-test("a failed request stops at Play, and one press tries again and plays", async () => {
-  tts.mockRejectedValueOnce(new Error("The voice service is busy"));
+test("a refused paragraph is asked for again by itself, and then plays", async () => {
+  tts.mockRejectedValueOnce(Object.assign(new Error("busy"), { status: 502 }));
+  render(<AudioPlayer {...props({ paragraphs: lines("One.") })} />);
+  await waitFor(() => expect(live.get(audio().src)).toBe("One."), { timeout: 3000 });
+  expect(asked()).toEqual(["One.", "One."]);
+  expect(screen.getByTestId("play-button")).toHaveAccessibleName("Pause");
+});
+
+test("a paragraph refused three times stops at Play and says what to do", async () => {
+  const refuse = Object.assign(new Error("Request failed with status code 502"), { isAxiosError: true, response: { status: 502 } });
+  tts.mockRejectedValue(refuse);
+  render(<AudioPlayer {...props({ paragraphs: lines("One.") })} />);
+  expect(await screen.findByText(/Couldn't make the audio.*Press play to try again/, {}, { timeout: 6000 })).toBeInTheDocument();
+  expect(asked()).toEqual(["One.", "One.", "One."]);
+  expect(screen.getByTestId("play-button")).toHaveAccessibleName("Play");
+  expect(screen.getByTestId("play-button")).toBeEnabled();
+}, 10000);
+
+test("closing the player ends the retries", async () => {
+  tts.mockRejectedValue(new Error("offline"));
+  const { unmount } = render(<AudioPlayer {...props({ paragraphs: lines("One.") })} />);
+  await waitFor(() => expect(asked()).toEqual(["One."]));
+  unmount();
+  await pause(1300);
+  expect(asked()).toEqual(["One."]);
+});
+
+test("a request that can't work stops at Play, and one press tries again and plays", async () => {
+  tts.mockRejectedValueOnce(Object.assign(new Error("The voice service is busy"), { status: 400 }));
   render(<AudioPlayer {...props({ paragraphs: lines("One.") })} />);
   expect(await screen.findByText("The voice service is busy")).toBeInTheDocument();
   await waitFor(() => expect(screen.getByTestId("play-button")).toHaveAccessibleName("Play"));

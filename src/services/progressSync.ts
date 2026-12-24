@@ -1,5 +1,6 @@
 import { API_BASE_URL, saveUserProgress } from "./api";
 import { getToken } from "../utils/config";
+import { isTransient } from "../utils/retry";
 
 /**
  * Where the reader is in one novel. `paragraph` is the backend index: 0-based
@@ -37,12 +38,9 @@ const WRITE_INTERVAL_MS = 10_000;
 export const retryDelayMs = (failures: number) =>
   Math.min(15_000 * 2 ** Math.max(0, failures - 1), 300_000);
 
-const isRetryable = (err: any) => {
-  // The API client turns a reply with a reason into an Error with `status`.
-  const code = err?.response?.status ?? err?.status;
-  if (code == null) return true; // network / timeout
-  return code >= 500 || code === 408 || code === 429 || code === 401;
-};
+// A 401 too: the place is sent again once the reader has signed back in.
+const isRetryable = (err: any) =>
+  isTransient(err) || (err?.response?.status ?? err?.status) === 401;
 
 /**
  * Server-authoritative reading position, same rules as the mobile app:

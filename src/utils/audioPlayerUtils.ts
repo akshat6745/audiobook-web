@@ -98,6 +98,7 @@ export const generateAudioForParagraph = async (
   audioUrl?: string;
   audioBlob?: Blob;
   error?: string;
+  retryable?: boolean;
 }> => {
   try {
     // Clean up previous audio URL for this paragraph

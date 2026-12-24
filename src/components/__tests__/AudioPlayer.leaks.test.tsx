@@ -148,3 +148,27 @@ test("the message goes away once a blocked clip plays", async () => {
   await waitFor(() => expect(screen.getByTestId("play-button")).toHaveAccessibleName("Pause"));
   await waitFor(() => expect(screen.queryByText(/Failed to play audio/)).not.toBeInTheDocument());
 });
+
+test("pausing while the next paragraph is being made keeps it silent", async () => {
+  let done: (b: Blob) => void = () => {};
+  const speak = tts.getMockImplementation()!;
+  tts.mockImplementation((r) => (r.text === "Two." ? new Promise((res) => { done = res; }) : speak(r)));
+  // The page keeps one list of paragraphs; props() would make a new one each time.
+  const paragraphs = lines("One.", "Two.");
+  const Page = () => {
+    const [at, setAt] = React.useState(0);
+    return <AudioPlayer {...props({ paragraphs, currentParagraphIndex: at, onParagraphChange: setAt })} />;
+  };
+  render(<Page />);
+  await waitFor(() => expect(asked()).toEqual(["One.", "Two."]));
+  await waitFor(() => expect(screen.getByTestId("play-button")).toHaveAccessibleName("Pause"));
+  const play = HTMLMediaElement.prototype.play as jest.Mock;
+  fireEvent.click(screen.getByLabelText("Next paragraph"));
+  await waitFor(() => expect(screen.getByTestId("play-button")).toHaveAccessibleName("Pause"));
+  play.mockClear();
+  fireEvent.keyDown(document.body, { code: "Space" });
+  await act(async () => done(Object.assign(new Blob(["x"], { type: "audio/mpeg" }), { text: "Two." })));
+  await pause(150);
+  expect(play).not.toHaveBeenCalled();
+  expect(screen.getByTestId("play-button")).toHaveAccessibleName("Play");
+});

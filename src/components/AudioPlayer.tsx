@@ -406,12 +406,8 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
     const currentParagraph =
       enhancedParagraphsRef.current[currentParagraphIndex];
     if (currentParagraph?.audioBlob && !currentParagraph.isLoading) {
-      // If user clicked play while audio was loading, start playing now
-      const playButton = document.querySelector('[data-auto-play="true"]');
-      if (playButton) {
-        playButton.removeAttribute("data-auto-play");
-        handlePlay();
-      } else if (isPlaying) {
+      // Play was asked for while the audio was loading, and not paused since
+      if (isPlaying) {
         handlePlay();
       }
     }
@@ -582,7 +578,6 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
   const handleNext = () => {
     if (currentParagraphIndex < enhancedParagraphs.length - 1) {
-      const wasPlaying = isPlaying;
       if (audioRef.current) {
         // Pause and reset position, but keep the source for potential reuse
         audioRef.current.pause();
@@ -593,16 +588,6 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
       setCurrentTime(0);
       setDuration(0);
       onParagraphChange(currentParagraphIndex + 1);
-
-      // Mark for auto-play if was playing
-      if (wasPlaying) {
-        const playButton = document.querySelector(
-          '[data-testid="play-button"]',
-        );
-        if (playButton) {
-          playButton.setAttribute("data-auto-play", "true");
-        }
-      }
     }
   };
 

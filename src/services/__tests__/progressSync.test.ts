@@ -348,4 +348,51 @@ describe("a session that expires mid-listen", () => {
     expect(mockSave).not.toHaveBeenCalled();
     expect(sync.unsaved("wok")).toBeUndefined();
   });
+
+  // Another tab lost the session, so this one is shown the sign-in screen
+  // without a reload: its queue is still in memory when Bob signs in.
+  test.each([
+    ["before the queued write goes out", 0],
+    ["after the queued write was refused", 10_000],
+  ])("nothing goes to another account signing in on the same page, %s", async (_when, wait) => {
+    jest.setSystemTime(Date.UTC(2026, 10, 30, 8, 0, 0));
+    signIn("Ann");
+    const sync = load();
+    sync.recordParagraph("wok", 4, 1);
+    await flushPromises();
+    sync.recordParagraph("wok", 4, 7);
+    localStorage.clear();
+    mockSave.mockImplementationOnce(async () => {
+      window.dispatchEvent(new Event("audiobook:session-expired"));
+      throw Object.assign(new Error("expired"), { status: 401 });
+    });
+    jest.advanceTimersByTime(wait);
+    await flushPromises();
+    mockSave.mockReset();
+
+    signIn("Bob");
+    await sync.resumeHeld();
+    jest.advanceTimersByTime(600_000);
+    await flushPromises();
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(sync.unsaved("wok")).toBeUndefined();
+  });
+
+  test("the same reader signing in on the same page keeps the place", async () => {
+    jest.setSystemTime(Date.UTC(2026, 10, 30, 8, 0, 0));
+    signIn("Ann");
+    const sync = load();
+    sync.recordParagraph("wok", 4, 1);
+    await flushPromises();
+    sync.recordParagraph("wok", 4, 7);
+    localStorage.clear();
+    window.dispatchEvent(new Event("audiobook:session-expired"));
+    mockSave.mockClear();
+    serverHas(1, "2026-11-30 07:59:58");
+    signIn("Ann");
+    await sync.resumeHeld();
+    jest.advanceTimersByTime(600_000);
+    await flushPromises();
+    expect(mockSave.mock.calls).toEqual([["wok", 4, 7]]);
+  });
 });

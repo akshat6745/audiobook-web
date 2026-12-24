@@ -66,6 +66,9 @@ class ProgressSync {
   private chain = new Map<string, Promise<void>>();
   private failures = new Map<string, number>();
   private acked = new Map<string, Position>();
+  /** Whose places these are. The session may be gone, or another account's, by
+   * the time they are sent: another tab shares it. */
+  private owner: string | null = null;
 
   /** Last position the server confirmed from this tab. */
   lastAcked(novel: string): Position | undefined {
@@ -96,6 +99,7 @@ class ProgressSync {
   private record(novel: string, pos: Position, sendParagraph: boolean) {
     const prevChapter =
       this.pending.get(novel)?.pos.chapter ?? this.acked.get(novel)?.chapter;
+    this.owner = getCurrentUsername() ?? this.owner;
     const item = { pos, sendParagraph, recordedAt: Date.now() };
     this.pending.set(novel, item);
     this.latest.set(novel, item);
@@ -255,12 +259,11 @@ class ProgressSync {
   }
 
   /**
-   * The session expired (call it before the username is cleared): the server
-   * takes nothing more until the reader signs in again, on a freshly loaded
-   * page, so the unsaved places wait in this tab.
+   * The session expired: the server takes nothing more until the reader signs
+   * in again, so the unsaved places wait in this tab and leave the queue.
    */
   holdForSignIn() {
-    const username = getCurrentUsername();
+    const username = this.owner;
     if (!username || this.latest.size === 0) return;
     try {
       sessionStorage.setItem(
@@ -270,11 +273,14 @@ class ProgressSync {
     } catch {
       /* storage is blocked: the last few seconds are lost */
     }
+    this.forget();
   }
 
   /** Signed in: save what that account's expired session couldn't, unless
    * another device has moved on since. Another account's places are dropped. */
   async resumeHeld(): Promise<void> {
+    // The sign-in screen can open without a reload, the queue still in memory.
+    if (this.owner !== getCurrentUsername()) this.forget();
     let held: { username: string; places: [string, Unsaved][] } | null = null;
     try {
       held = JSON.parse(sessionStorage.getItem(HELD_KEY) ?? "null");
@@ -286,6 +292,7 @@ class ProgressSync {
     await Promise.all(
       held.places.map(async ([novel, item]) => {
         if (this.latest.has(novel)) return;
+        this.owner = held!.username;
         this.latest.set(novel, item);
         try {
           const server = await fetchUserProgressForNovel(novel);
@@ -316,6 +323,11 @@ class ProgressSync {
    */
   endSession() {
     this.flushOnExit();
+    this.forget();
+  }
+
+  private forget() {
+    this.owner = null;
     this.timers.forEach((t) => clearTimeout(t));
     [
       this.pending,

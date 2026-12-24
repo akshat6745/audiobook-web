@@ -3,9 +3,10 @@ import "@testing-library/jest-dom";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import LinkGoogleAccount from "../LinkGoogleAccount";
-import { linkGoogleAccount } from "../../services/api";
+import { fetchMe, linkGoogleAccount } from "../../services/api";
 
 jest.mock("../../services/api", () => ({
+  fetchMe: jest.fn(),
   linkGoogleAccount: jest.fn(),
 }));
 
@@ -27,14 +28,22 @@ jest.mock("../GoogleButton", () => ({
 }));
 
 const mockLink = linkGoogleAccount as jest.MockedFunction<typeof linkGoogleAccount>;
+const mockMe = fetchMe as jest.Mock;
 
 const openAndPick = async () => {
   render(<LinkGoogleAccount />);
-  await userEvent.click(screen.getByRole("button", { name: /link google/i }));
+  await userEvent.click(await screen.findByRole("button", { name: /link google/i }));
   await userEvent.click(screen.getByRole("button", { name: /mock google/i }));
 };
 
-beforeEach(() => jest.clearAllMocks());
+// The component remembers the answer per user, so every test is a new user.
+let users = 0;
+beforeEach(() => {
+  jest.clearAllMocks();
+  localStorage.setItem("audiobook_username", `reader-${users++}`);
+  localStorage.setItem("audiobook_access_token", "token");
+  mockMe.mockResolvedValue({ googleLinked: false });
+});
 
 describe("LinkGoogleAccount", () => {
   it("links and confirms which Google account", async () => {
@@ -78,10 +87,17 @@ describe("LinkGoogleAccount", () => {
 
   it("closes without calling the backend when cancelled", async () => {
     render(<LinkGoogleAccount />);
-    await userEvent.click(screen.getByRole("button", { name: /link google/i }));
+    await userEvent.click(await screen.findByRole("button", { name: /link google/i }));
     await userEvent.click(screen.getByRole("button", { name: /cancel/i }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(mockLink).not.toHaveBeenCalled();
+  });
+
+  it("offers nothing to click when the server says Google is already linked", async () => {
+    mockMe.mockResolvedValue({ googleLinked: true });
+    render(<LinkGoogleAccount />);
+    expect(await screen.findByText("Google linked")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });

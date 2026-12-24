@@ -2,6 +2,8 @@ import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { getCurrentUsername, clearUserSession } from "../utils/config";
 import { forgetGoogleSelection } from "../services/googleIdentity";
+import { progressSync } from "../services/progressSync";
+import { resetAiFeatures } from "../services/aiFeatures";
 import FeedbackButton from "./FeedbackButton";
 import LinkGoogleAccount from "./LinkGoogleAccount";
 
@@ -21,6 +23,8 @@ const Navigation: React.FC = () => {
   }, []);
 
   const handleLogout = () => {
+    progressSync.endSession();
+    resetAiFeatures(); // the plan and free questions belong to this account
     clearUserSession();
     // Otherwise Google may silently pick the same account on the next sign-in.
     forgetGoogleSelection();

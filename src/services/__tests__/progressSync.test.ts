@@ -255,3 +255,25 @@ test("a place saved while hiding the tab counts as this tab's own", async () => 
   await flushPromises();
   expect(sync.lastAcked("wok")).toEqual({ chapter: 3, paragraph: 7 });
 });
+
+test("signing out sends the last place under the old account and leaves nothing for the next", async () => {
+  const sync = load();
+  localStorage.setItem("audiobook_access_token", "first-user");
+  const fetchMock = jest.fn().mockRejectedValue(new Error("offline"));
+  (global as any).fetch = fetchMock;
+  const slow = gate();
+  mockSave.mockReturnValueOnce(slow.promise);
+  sync.recordParagraph("wok", 3, 1);
+  sync.recordParagraph("wok", 4, 0); // queued behind the first
+  await flushPromises();
+  sync.endSession();
+  localStorage.setItem("audiobook_access_token", "second-user");
+  expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Bearer first-user");
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ novelName: "wok", lastChapterRead: 4, paragraphIndex: 0 });
+  slow.resolve(null);
+  await flushPromises();
+  jest.advanceTimersByTime(600_000);
+  await flushPromises();
+  expect(mockSave).toHaveBeenCalledTimes(1);
+  expect(sync.unsaved("wok")).toBeUndefined();
+});

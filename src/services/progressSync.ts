@@ -169,7 +169,7 @@ class ProgressSync {
     this.lastSentAt.set(novel, Date.now());
 
     const next = (this.chain.get(novel) ?? Promise.resolve()).then(async () => {
-      if (!this.latest.has(novel)) return; // saved by flushOnExit
+      if (!this.latest.has(novel)) return; // saved by flushOnExit, or signed out
       try {
         const echoed: any = await saveUserProgress(
           novel,
@@ -250,6 +250,24 @@ class ProgressSync {
         /* nothing more we can do while unloading */
       }
     });
+  }
+
+  /**
+   * Signing out (call it before the token is cleared): send the last place
+   * under this account, then forget everything, so nothing is written to the
+   * account that signs in next.
+   */
+  endSession() {
+    this.flushOnExit();
+    this.timers.forEach((t) => clearTimeout(t));
+    [
+      this.pending,
+      this.latest,
+      this.timers,
+      this.lastSentAt,
+      this.failures,
+      this.acked,
+    ].forEach((m) => m.clear());
   }
 }
 

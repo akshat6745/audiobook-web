@@ -28,7 +28,7 @@ import {
   SkipNext,
   Close,
   Replay,
-} from "@mui/icons-material";
+} from "./PlayerIcons";
 
 /** Waits before a refused paragraph is asked for again; then the reader is told. */
 const RETRY_DELAYS_MS = [1000, 3000];
@@ -848,7 +848,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
               aria-label="Previous paragraph"
               title="Previous paragraph (←)"
             >
-              <SkipPrevious className="h-5 w-5" />
+              <SkipPrevious />
             </button>
             <button
               onClick={handleReplay}
@@ -857,7 +857,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
               aria-label="Replay paragraph"
               title="Replay paragraph"
             >
-              <Replay className="h-5 w-5" />
+              <Replay />
             </button>
             <button
               onClick={isPlaying ? handlePause : handlePlay}
@@ -870,9 +870,9 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
               {isCurrentLoading ? (
                 <span className="h-5 w-5 animate-spin rounded-full border-2 border-lamp-onPrimary border-t-transparent" />
               ) : isPlaying ? (
-                <Pause className="h-7 w-7" />
+                <Pause />
               ) : (
-                <PlayArrow className="h-7 w-7" />
+                <PlayArrow />
               )}
             </button>
             <button
@@ -882,7 +882,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
               aria-label="Next paragraph"
               title="Next paragraph (→)"
             >
-              <SkipNext className="h-5 w-5" />
+              <SkipNext />
             </button>
             <button
               onClick={handleSpeedClick}
@@ -921,7 +921,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
               aria-label="Close player"
               title="Close"
             >
-              <Close className="h-5 w-5" />
+              <Close />
             </button>
           </div>
         </div>

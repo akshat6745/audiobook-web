@@ -280,6 +280,41 @@ test("signing out sends the last place under the old account and leaves nothing 
   expect(sync.unsaved("wok")).toBeUndefined();
 });
 
+test.each([["a place queued behind a slow save", false], ["a place closing the tab would send", true]])(
+  "%s never goes out under the account that signed in since",
+  async (_what, closing) => {
+    const signIn = (name: string) => {
+      localStorage.setItem("audiobook_username", name);
+      localStorage.setItem("audiobook_access_token", `${name}-token`);
+    };
+    signIn("Ann");
+    const sync = load();
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, status: 200 });
+    (global as any).fetch = fetchMock;
+    const slow = gate();
+    mockSave.mockReturnValueOnce(slow.promise);
+    sync.recordParagraph("wok", 3, 1);
+    sync.recordParagraph("wok", 4, 7); // Ann's, queued behind the first
+    await flushPromises();
+    if (closing) {
+      signIn("Bob"); // in another tab
+      sync.flushOnExit();
+      expect(fetchMock).not.toHaveBeenCalled();
+    } else {
+      sync.endSession();
+      signIn("Bob");
+      sync.recordChapter("wok", 4); // Bob opens the same book
+    }
+    slow.resolve(null);
+    await flushPromises();
+    jest.advanceTimersByTime(600_000);
+    await flushPromises();
+    expect(mockSave.mock.calls).not.toContainEqual(["wok", 4, 7]);
+    if (!closing) expect(mockSave).toHaveBeenLastCalledWith("wok", 4, undefined);
+    localStorage.clear();
+  }
+);
+
 describe("a session that expires mid-listen", () => {
   const signIn = (name: string) => {
     localStorage.setItem("audiobook_username", name);

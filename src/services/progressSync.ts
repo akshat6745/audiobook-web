@@ -96,7 +96,14 @@ class ProgressSync {
     this.record(novel, { chapter, paragraph: null }, false);
   }
 
+  /** Another account signed in since [owner]'s places were recorded. */
+  private isForeign(owner: string | null): boolean {
+    const now = getCurrentUsername();
+    return !!owner && !!now && owner !== now;
+  }
+
   private record(novel: string, pos: Position, sendParagraph: boolean) {
+    if (this.isForeign(this.owner)) this.forget();
     const prevChapter =
       this.pending.get(novel)?.pos.chapter ?? this.acked.get(novel)?.chapter;
     this.owner = getCurrentUsername() ?? this.owner;
@@ -174,8 +181,10 @@ class ProgressSync {
     if (!item) return this.chain.get(novel) ?? Promise.resolve();
     this.lastSentAt.set(novel, Date.now());
 
+    const owner = this.owner;
     const next = (this.chain.get(novel) ?? Promise.resolve()).then(async () => {
       if (!this.latest.has(novel)) return; // saved by flushOnExit, or signed out
+      if (this.isForeign(owner)) return this.settle(novel, item);
       try {
         const echoed: any = await saveUserProgress(
           novel,
@@ -218,6 +227,7 @@ class ProgressSync {
    * If the tab was only hidden, a failed one is queued again.
    */
   flushOnExit() {
+    if (this.isForeign(this.owner)) this.forget();
     const token = getToken();
     this.latest.forEach((item, novel) => {
       const t = this.timers.get(novel);

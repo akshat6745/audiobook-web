@@ -1028,9 +1028,11 @@ const ChapterContentPage: React.FC = () => {
             paragraphs={paragraphs}
             currentParagraphIndex={getAudioPlayerIndex(activeParagraphIndex)}
             onParagraphChange={handleParagraphChange}
-            onClose={() => {
+            onClose={(e) => {
               setShowAudioPlayer(false);
-              setPlayerClosed(true);
+              // Only for the keyboard (detail 0): after a mouse click Space scrolls
+              // the page, and must not start the chapter from the top.
+              if (e?.detail === 0) setPlayerClosed(true);
             }}
             isVisible={showAudioPlayer}
             onChapterComplete={handleChapterComplete}

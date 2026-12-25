@@ -39,7 +39,7 @@ interface AudioPlayerProps {
   paragraphs: Paragraph[];
   currentParagraphIndex: number;
   onParagraphChange: (index: number) => void;
-  onClose: () => void;
+  onClose: (e?: React.MouseEvent) => void;
   isVisible: boolean;
   onChapterComplete: () => void; // Callback when chapter is finished
   hasNextChapter: boolean; // Whether there's a next chapter available

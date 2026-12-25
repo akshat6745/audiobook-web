@@ -262,6 +262,15 @@ test("closing the player gives focus to the button that opens it again", async (
   expect(screen.getByRole("button", { name: /Start Audio Playback|Resume listening here/ })).toHaveFocus();
 });
 
+test("closing the player with the mouse leaves Space for scrolling, not for starting the chapter over", async () => {
+  open("book-p");
+  fireEvent.click(await screen.findByText("Para one."));
+  const close = await screen.findByRole("button", { name: "Close player" });
+  close.focus();
+  fireEvent.click(close, { detail: 1 }); // the keyboard's click has detail 0
+  expect(screen.getByRole("button", { name: /Start Audio Playback|Resume listening here/ })).not.toHaveFocus();
+});
+
 test("jumping to the last chapter doesn't offer a next one", async () => {
   open("book-l");
   await screen.findByText(/Chapter 3 of 10/);
